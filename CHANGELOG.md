@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Facts now expire unless someone confirms them (#14).** An active fact that is older than 180 days and has not been reaffirmed moves to `expiring`; after 30 more days without ratification it moves to `expired`. Expiring facts still recall, marked for confirmation. Expired facts leave default recall but are never deleted. Being recalled does not reset the clock, so a wrong fact that is often recalled can still age out. Migration v21 adds `reaffirmed_at` and `expiring_since` to `facts`.
+- **`claude-memory ratify <fact_id_or_docid> [--scope project|global]`** confirms a fact is still true, resets its clock, and restores it if it was expiring or expired.
+- **`memory.list_expiring_facts` and `memory.ratify_fact`** MCP tools let Claude raise expiring facts during a session. Superseded, rejected, and disputed facts cannot be ratified.
+- **The dashboard shows expiring facts** awaiting ratification.
+
 ### Fixed
 
 - **A missing embedding gem no longer takes memory offline (#25).** With `CLAUDE_MEMORY_EMBEDDING_PROVIDER=fastembed` set and `fastembed` not installed beside the gem, the `LoadError` crashed `serve-mcp`, `doctor`, and the SessionStart context hook. `Recall` now logs one warning and skips vector search, so lexical recall and context injection keep working; it does not fall back to `tfidf`, whose vectors would not match the existing index. `doctor` reports the missing gem and how to install it.
