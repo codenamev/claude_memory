@@ -304,6 +304,9 @@ module BenchmarkHelpers
           @embedding_generator.generate(embed_text)
         end
         @store.update_fact_embedding(fact_id, embedding)
+        # Recall reads facts_vec whenever sqlite-vec loads, so index there too,
+        # as IndexCommand does. Otherwise every vector query searches an empty table.
+        @store.vector_index.insert_embedding(fact_id, embedding)
       end
 
       # Handle supersession links

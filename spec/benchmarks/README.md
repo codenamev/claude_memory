@@ -148,7 +148,7 @@ Reported as a confusion matrix (expected vs actual outcome) with per-type and ag
 
 Per-ability pass rate (keyword matching with threshold), overall pass rate, and memory-vs-baseline delta.
 
-## Latest Results (2026-03-05)
+## Latest Results (retrieval re-measured 2026-12-23)
 
 ```
 RETRIEVAL (105 facts, 140 queries):
@@ -160,10 +160,10 @@ RETRIEVAL (105 facts, 140 queries):
     Medium:     Recall@5=0.719  Recall@10=0.881  MRR=0.700  (40 queries)
     Aggregate:  Recall@5=0.791  MRR=0.750  nDCG@10=0.746  (85 queries)
   Hybrid (Vector + FTS5 via RRF):
-    Easy:       Recall@5=0.950  Recall@10=0.950  MRR=0.863  (40 queries)
-    Medium:     Recall@5=0.627  Recall@10=0.685  MRR=0.650  (40 queries)
-    Hard:       Recall@5=0.431  Recall@10=0.602  MRR=0.735  (20 queries)
-    Aggregate:  Recall@5=0.717  MRR=0.752  nDCG@10=0.699  (100 queries)
+    Easy:       Recall@5=0.938  Recall@10=0.950  MRR=0.884  (40 queries)
+    Medium:     Recall@5=0.727  Recall@10=0.815  MRR=0.747  (40 queries)
+    Hard:       Recall@5=0.476  Recall@10=0.632  MRR=0.814  (20 queries)
+    Aggregate:  Recall@5=0.761  MRR=0.815  nDCG@10=0.758  (100 queries)
 
 SCOPE RANKING:  5/5 queries returned expected facts
 
@@ -262,7 +262,7 @@ RESOURCE EFFICIENCY (117 facts, 20 queries):
 
 **Semantic retrieval excels on medium queries** (Recall@5=0.719) where the query uses different vocabulary than the stored fact. For example, "How do we persist data?" finds facts about PostgreSQL even though the word "persist" doesn't appear in the fact text. This demonstrates the value of transformer-based embeddings over keyword matching.
 
-**Hybrid retrieval (RRF) matches or exceeds individual methods.** After fixing BM25 score normalization and similarity-preserving deduplication, hybrid search achieves Recall@5=0.717 overall — matching FTS-only on easy queries (0.950) while outperforming it on medium (0.563 vs 0.200) and hard queries (0.625 vs 0.188). The RRF fusion with K=60 and top-3 bonus effectively combines keyword precision with semantic understanding. A regression guard test ensures hybrid Recall@5 stays within 90% of FTS-only on easy queries.
+**Hybrid retrieval (RRF) covers all difficulty levels in one mode.** After fixing BM25 score normalization and similarity-preserving deduplication, hybrid search achieves Recall@5=0.761 overall, close to FTS-only on easy queries (0.938 vs 0.950). The RRF fusion with K=60 and top-3 bonus effectively combines keyword precision with semantic understanding. A regression guard test ensures hybrid Recall@5 stays within 90% of FTS-only on easy queries.
 
 **Hard queries require multi-fact retrieval.** Queries like "Describe the complete technology stack" expect 5-8 facts. Recall@5 is structurally capped for these queries (max Recall@5 = 5/8 = 0.625 for an 8-fact query). Recall@10 is the more meaningful metric for hard queries.
 
