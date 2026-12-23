@@ -187,6 +187,7 @@ module ClaudeMemory
 
       def search_by_vector(store, query_text, limit, source)
         query_embedding = @embedding_generator.generate(query_text)
+        return [] unless query_embedding
 
         vec_index = store.vector_index
         if vec_index.available?

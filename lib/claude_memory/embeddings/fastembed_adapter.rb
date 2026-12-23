@@ -40,7 +40,8 @@ module ClaudeMemory
         @dimensions ||= probe_dimensions_from_fastembed
       rescue LoadError
         raise LoadError,
-          "fastembed gem is required for FastembedAdapter. Add `gem 'fastembed'` to your Gemfile."
+          "fastembed gem is required for the fastembed embedding provider. " \
+          "Install it with `gem install fastembed`, or add `gem 'fastembed'` to your Gemfile."
       end
 
       # Generate query embedding (optimized for search queries)

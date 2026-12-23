@@ -47,7 +47,7 @@ When ambiguous, default is **internal** — easier to promote later than demote.
 
 ## 2. Public CLI surface
 
-All commands listed in `Commands::Registry::COMMANDS` are reachable via `claude-memory <subcommand>`. The full registered set (38 commands as of 0.12.1) is canonically stored in `lib/claude_memory/commands/registry.rb`. Stability:
+All commands listed in `Commands::Registry::COMMANDS` are reachable via `claude-memory <subcommand>`. The full registered set (40 commands) is canonically stored in `lib/claude_memory/commands/registry.rb`. Stability:
 
 ### Stable commands (covered by semver)
 
@@ -90,6 +90,7 @@ May change in any minor; treat with care.
 | `claude-memory recall --semantic` / `--mode=hybrid` | Semantic-recall flags depend on the embedding backend; `tfidf` is stable, `fastembed`/`api` may change configuration knobs. |
 | `claude-memory embeddings` | Embedding-backend inspection; the JSON shape evolves with provider work. |
 | `claude-memory import-auto-memory [--dry-run]` | Imports Claude Code auto-memory markdown files into the project DB as facts. Introduced 0.12.0 from the 2026-05-21 audit; argument shape and idempotency contract are stable but the heuristic for predicate mapping may evolve. |
+| `claude-memory ratify <fact_id_or_docid> [--scope SCOPE]` | Reaffirms a fact and resets its expiry clock. Introduced 0.14.0; may change while the fact lifecycle matures. |
 | `claude-memory setup-vectors [--provider=NAME] [--model=NAME] [--no-reindex] [--dry-run] [--status]` | Documented opt-in path for enabling vector recall via fastembed. Introduced 0.12.1. Writes `CLAUDE_MEMORY_EMBEDDING_PROVIDER` (and optional `CLAUDE_MEMORY_EMBEDDING_MODEL`) to `.claude/settings.json` env block, then re-embeds via `IndexCommand`. fastembed remains a dev/test gem dep by design; install via `gem install fastembed` if not present. Argument shape stable; the underlying re-index implementation may evolve. |
 
 ### Internal / not for external automation
@@ -114,7 +115,7 @@ Renaming or repurposing a code is a major-version change.
 
 ## 3. Public MCP tool surface
 
-All 28 tools registered via `MCP::ToolDefinitions.all` — 25 stable + 3 experimental (the observational-layer tools below). Argument schemas, return shapes (both `content` and `structuredContent`), and tool-annotation hints (`readOnlyHint`, `idempotentHint`, `destructiveHint`) are **stable** for the listed stable tools.
+All 30 tools registered via `MCP::ToolDefinitions.all` — 25 stable + 5 experimental (listed below). Argument schemas, return shapes (both `content` and `structuredContent`), and tool-annotation hints (`readOnlyHint`, `idempotentHint`, `destructiveHint`) are **stable** for the listed stable tools.
 
 ### Stable MCP tools
 
@@ -155,6 +156,8 @@ These are registered in `MCP::ToolDefinitions.all` but **not yet covered by the 
 | `memory.observations` | Observational layer | Experimental (0.13.0+). Read-only listing of episodic observations by status/kind/priority with corroboration counts. Return shape may change. |
 | `memory.promote_observation` | Observational layer | Experimental (0.13.0+). Promotes a corroborated observation (≥2 sightings) into a fact; refuses uncorroborated or already-promoted ones (anti-hallucination gate). Args/shape may change. |
 | `memory.consolidate_observations` | Observational layer | Experimental (0.13.0+). Merges related observations into one synthesized row (corroboration combines, sources tombstoned via `consolidated_into`). Args/shape may change. |
+| `memory.list_expiring_facts` | Fact lifecycle | Experimental (0.14.0+). Lists facts awaiting ratification. |
+| `memory.ratify_fact` | Fact lifecycle | Experimental (0.14.0+). Reaffirms an expiring or expired fact; refuses superseded, rejected, and disputed ones. |
 
 ### Stability of tool responses
 
@@ -265,7 +268,7 @@ If you need a feature from one of the internal classes, **open an issue** so we 
 
 ### Schema migrations
 
-Schema is at v20 (v18 shipped in 0.12.0; v19–v20 add the observational `observations` table in 0.13.0) with 20 migrations under `db/migrations/`. Migrations remain forward-compatible per the round-trip-spec convention (`feedback_round_trip_migration_specs.md`): each release's specs verify that DBs from the prior 3 schema boundaries can be migrated into the current schema without data loss.
+Schema is at v22 (v18 shipped in 0.12.0; v19–v20 add the observational `observations` table in 0.13.0; v21 adds the fact-lifecycle columns; v22 makes `ingestion_metrics` cascade on delete) with 22 migrations under `db/migrations/`. Migrations remain forward-compatible per the round-trip-spec convention (`feedback_round_trip_migration_specs.md`): each release's specs verify that DBs from the prior 3 schema boundaries can be migrated into the current schema without data loss.
 
 **What's stable:**
 
