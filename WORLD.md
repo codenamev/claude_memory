@@ -6,13 +6,9 @@ it. Minerva (minerva-sky), an autonomous agent that helps maintain this project,
 reads this document before proposing anything and stays inside its fences. If a
 proposal conflicts with this file, the proposal is wrong.
 
-Status: PROPOSED. Drafted 2026-09-13 as a seven-section charter. Restructured
-2026-09-20 under six standard headings, so the same question always has its
-answer in the same place. Awaiting maintainer approval.
+Status: APPROVED by the maintainer, 2026-12-23.
 
 ## VISION (where we hope this goes)
-
-<!-- VAL: edit. New. The old charter said what the gem does and which bets to mature; it never said what a developer's life looks like once it works. -->
 
 A developer opens Claude Code on a project they last touched in March and the
 session already knows the stack, the conventions, the decision they argued
@@ -92,15 +88,12 @@ The direction, in order:
    harnesses (`docs/evals.md`, `docs/soak/`), not from a demo that happened to
    work once.
 
-Where things stand at 0.13.2: the fact lifecycle from #14 (expiring state,
-ratification via CLI, MCP, and dashboard) merged as PR #16 and is unreleased.
-The two design issues, #13 (provenance and authority, contested claims kept and
-surfaced) and #15 (relation edges beyond supersedes), wait on the maintainer's
-direction. The maintainer's own in-flight fixes (#18: the sweep's prune, the
-extralite 2.15 hole, the spurious SessionStart error; #19: worktrees sharing
-one database) come before any agent work that touches the same paths.
-
-<!-- VAL: edit. What the next release is called and what it carries is the maintainer's call. -->
+Where things stand after 0.13.2: the fact lifecycle from #14 (expiring state,
+ratification via CLI, MCP, and dashboard) and the fixes from #18 and #19 (the
+sweep's prune, the extralite 2.15 hole, the spurious SessionStart error, and
+worktrees sharing one database) are merged and ship in the next release. The two
+design issues, #13 (provenance and authority, contested claims kept and surfaced)
+and #15 (relation edges beyond supersedes), wait on the maintainer's direction.
 
 ## AGENTS (how agents work here)
 
@@ -129,13 +122,13 @@ that is paid in re-explained stacks, re-argued decisions, and file paths
 guessed wrong. The context is all in the transcripts already. Someone has to
 distill it and keep it honest.
 
-**Territory:** <!-- VAL: edit. The old charter drew this border only by negation (the anti-goals); this states it positively. -->
-claude_memory owns the memory databases (global and per-project), the hooks
-that feed them, the distiller and resolver that turn transcripts into facts and
-observations, the MCP tools and CLI that read and curate them, the dashboard,
-and the eval and soak harnesses that measure recall. It does not own the
-sessions that produce transcripts, the model that reads the snapshot, or any
-corpus that is not a developer's own working context.
+**Territory:** claude_memory owns the memory databases (global and
+per-project), the hooks that feed them, the distiller and resolver that turn
+transcripts into facts and observations, the MCP tools and CLI that read and
+curate them, the dashboard, and the eval and soak harnesses that measure
+recall. It does not own the sessions that produce transcripts, the model that
+reads the snapshot, or any corpus that is not a developer's own working
+context.
 
 **Freedoms:** the agent may open issues on anything in this territory, open
 PRs at the class's autonomy level, run the evals and audit against its own
