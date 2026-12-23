@@ -143,15 +143,15 @@ RSpec.describe "Semantic Retrieval Accuracy", :benchmark do
         all_ndcg10 << ndcg_at_k(retrieved_fact_ids, expected_db_ids, 10)
       end
 
-      if all_recall5.any?
-        avg_recall5 = all_recall5.sum / all_recall5.size
-        avg_mrr = all_mrr.sum / all_mrr.size
-        avg_ndcg10 = all_ndcg10.sum / all_ndcg10.size
-
-        puts "\n  Semantic AGGREGATE: Recall@5=#{avg_recall5.round(3)} MRR=#{avg_mrr.round(3)} nDCG@10=#{avg_ndcg10.round(3)} (#{all_recall5.size} queries)"
-      end
-
       expect(all_recall5).not_to be_empty, "Semantic search should return results with FastEmbed embeddings"
+
+      avg_recall5 = all_recall5.sum / all_recall5.size
+      avg_mrr = all_mrr.sum / all_mrr.size
+      avg_ndcg10 = all_ndcg10.sum / all_ndcg10.size
+
+      puts "\n  Semantic AGGREGATE: Recall@5=#{avg_recall5.round(3)} MRR=#{avg_mrr.round(3)} nDCG@10=#{avg_ndcg10.round(3)} (#{all_recall5.size} queries)"
+      # Measured 0.791. A broken index scores 0.0, which used to pass unnoticed.
+      expect(avg_recall5).to be >= 0.6
     end
   end
 end
