@@ -25,13 +25,17 @@ module ClaudeMemory
           return Hook::ExitCodes::ERROR
         end
 
-        opts = parse_options(args[1..] || [], {db: ClaudeMemory.project_db_path, async: false}) do |o|
+        opts = parse_options(args[1..] || [], {db: nil, async: false}) do |o|
           OptionParser.new do |parser|
             parser.on("--db PATH", "Database path") { |v| o[:db] = v }
             parser.on("--async", "Run in background (non-blocking)") { o[:async] = true }
           end
         end
         return Hook::ExitCodes::ERROR if opts.nil?
+
+        # An explicit --db means that database only.
+        opts[:global_db] = ClaudeMemory.global_db_path unless opts[:db]
+        opts[:db] ||= ClaudeMemory.project_db_path
 
         payload = parse_hook_payload
         return Hook::ExitCodes::ERROR unless payload
@@ -52,7 +56,7 @@ module ClaudeMemory
 
       def execute_sync(subcommand, payload, opts)
         store = ClaudeMemory::Store::SQLiteStore.new(opts[:db])
-        handler = ClaudeMemory::Hook::Handler.new(store)
+        handler = ClaudeMemory::Hook::Handler.new(store, global_db_path: opts[:global_db])
 
         exit_code = case subcommand
         when "ingest"
@@ -92,7 +96,7 @@ module ClaudeMemory
           $stderr.reopen(File::NULL, "w")
 
           store = ClaudeMemory::Store::SQLiteStore.new(opts[:db])
-          handler = ClaudeMemory::Hook::Handler.new(store)
+          handler = ClaudeMemory::Hook::Handler.new(store, global_db_path: opts[:global_db])
 
           case subcommand
           when "ingest" then handler.ingest(payload)

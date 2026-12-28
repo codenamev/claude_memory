@@ -109,6 +109,38 @@ RSpec.describe ClaudeMemory::Hook::Handler do
       expect(result[:stats][:budget_honored]).to be true
     end
 
+    context "with a global database" do
+      let(:global_db_path) { File.join(Dir.tmpdir, "hook_handler_global_#{Process.pid}.sqlite3") }
+
+      after { FileUtils.rm_f(global_db_path) }
+
+      def with_global
+        global = ClaudeMemory::Store::SQLiteStore.new(global_db_path)
+        yield global
+      ensure
+        global.close
+      end
+
+      it "sweeps it too" do
+        with_global do |global|
+          id = global.insert_fact(
+            subject_entity_id: global.find_or_create_entity(type: "repo", name: "r"),
+            predicate: "convention", object_literal: "x"
+          )
+          global.facts.where(id: id).update(created_at: "2020-01-01T00:00:00Z")
+        end
+
+        described_class.new(store, global_db_path: global_db_path).sweep(payload)
+
+        with_global { |global| expect(global.facts.select_map(:status)).to eq(["expiring"]) }
+      end
+
+      it "does not create one that is absent" do
+        described_class.new(store, global_db_path: global_db_path).sweep(payload)
+        expect(File.exist?(global_db_path)).to be(false)
+      end
+    end
+
     it "uses default budget when not specified" do
       payload.delete("budget")
       result = handler.sweep(payload)
