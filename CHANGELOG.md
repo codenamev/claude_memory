@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-28
+
+Theme: **Sessions get your real decisions, and keep them.** Upgrade from 0.14.0 promptly: its expiry rule would hide most long-lived facts. No schema changes.
+
+### Upgrade Notes
+
+- **The first sweep cleans up.** It restores facts that 0.14.0 expired by age, and retires stack facts and observations that the regex extractor guessed from transcripts. Nothing is deleted.
+- **Facts are no longer extracted automatically from transcripts.** Claude records them with `memory.store_extraction`. Run `claude-memory import-auto-memory` to bring in the notes Claude Code keeps itself.
+
 ### Fixed
 
 - **Facts no longer expire because of their age.** 0.14.0 dropped a fact from recall 210 days after it was written unless someone ratified it, which would have hidden most long-lived decisions and conventions. Facts older than 180 days are still flagged for review, and now stay in recall, the published snapshot, and vector search until you ratify or reject them. The first sweep restores any fact that 0.14.0 expired this way. A new value for the same slot now also replaces a flagged one.
