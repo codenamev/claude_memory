@@ -122,7 +122,7 @@ module ClaudeMemory
         log_novel_predicate(canonical) unless PredicatePolicy.known_predicates.include?(canonical)
 
         subject_id = resolve_subject(fact_data, entity_ids)
-        existing_facts = @store.facts_for_slot(subject_id, fact_data[:predicate])
+        existing_facts = @store.facts_for_slot(subject_id, fact_data[:predicate], status: Domain::Fact::CURRENT_STATUSES)
         resolution = determine_resolution(existing_facts, fact_data, entity_ids)
 
         apply_resolution(resolution, fact_data, subject_id, entity_ids, content_item_id, occurred_at, existing_facts,

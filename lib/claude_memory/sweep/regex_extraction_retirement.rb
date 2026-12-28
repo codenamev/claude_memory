@@ -21,7 +21,7 @@ module ClaudeMemory
       def run
         @store.db.transaction do
           fact_ids = guessed_facts.select_map(:id)
-          @store.facts.where(id: fact_ids).update(status: "expired")
+          @store.facts.where(id: fact_ids).update(status: "expired", expiring_since: nil)
           settle_conflicts(fact_ids)
           {facts: fact_ids.size, observations: retire_observations}
         end

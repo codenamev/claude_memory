@@ -24,7 +24,7 @@ module ClaudeMemory
         content_ids = fts.search(query_text, limit: limit * 3)
         return [] if content_ids.empty?
 
-        provenance_by_content = store.provenance
+        provenance_by_content = store.recallable_provenance
           .select(:fact_id, :content_item_id)
           .where(content_item_id: content_ids)
           .all
@@ -69,7 +69,7 @@ module ClaudeMemory
 
         return [] if content_ids.empty?
 
-        fact_ids = store.provenance
+        fact_ids = store.recallable_provenance
           .where(content_item_id: content_ids)
           .select(:fact_id)
           .distinct
@@ -98,7 +98,7 @@ module ClaudeMemory
 
         return [] if content_ids.empty?
 
-        fact_ids = store.provenance
+        fact_ids = store.recallable_provenance
           .where(content_item_id: content_ids)
           .select(:fact_id)
           .distinct
@@ -177,6 +177,7 @@ module ClaudeMemory
 
       def batch_find_facts(store, fact_ids)
         Core::FactQueryBuilder.batch_find_facts(store, fact_ids)
+          .reject { |_id, fact| Domain::Fact::WITHDRAWN_STATUSES.include?(fact[:status]) }
       end
 
       def batch_find_receipts(store, fact_ids, include_raw_text: false)
@@ -286,7 +287,7 @@ module ClaudeMemory
 
         content_ids = ranked_results.map { |r| r[:content_item_id] }
 
-        provenance_rows = store.provenance
+        provenance_rows = store.recallable_provenance
           .where(content_item_id: content_ids)
           .select(:fact_id, :content_item_id)
           .all

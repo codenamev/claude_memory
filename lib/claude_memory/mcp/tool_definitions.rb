@@ -229,7 +229,7 @@ module ClaudeMemory
           },
           {
             name: "memory.list_expiring_facts",
-            description: "List facts in the expiring window — stale, awaiting ratification before they expire. Raise these with the user mid-session ('still true that X?'): user presence is the cheapest honest freshness signal.",
+            description: "List old facts flagged for review. They keep recalling until ratified or rejected. Raise these with the user mid-session ('still true that X?'): user presence is the cheapest honest freshness signal.",
             inputSchema: {
               type: "object",
               properties: {

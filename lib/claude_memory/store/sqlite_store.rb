@@ -479,14 +479,21 @@ module ClaudeMemory
           .all
       end
 
-      # Retrieve active facts that have stored embeddings.
+      # Provenance rows that recall may follow to a fact.
+      # @return [Sequel::Dataset]
+      def recallable_provenance
+        withdrawn = facts.where(status: Domain::Fact::WITHDRAWN_STATUSES).select(:id)
+        provenance.exclude(fact_id: withdrawn)
+      end
+
+      # Retrieve current facts that have stored embeddings.
       # @param limit [Integer] maximum rows to return
       # @return [Array<Hash>] fact rows with :id, :subject_entity_id,
       #   :predicate, :object_literal, :embedding_json, :scope
       def facts_with_embeddings(limit: 1000)
         facts
           .where(Sequel.~(embedding_json: nil))
-          .where(status: "active")
+          .where(status: Domain::Fact::CURRENT_STATUSES)
           .select(:id, :subject_entity_id, :predicate, :object_literal, :embedding_json, :scope)
           .limit(limit)
           .all

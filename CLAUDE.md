@@ -263,7 +263,7 @@ Facts include:
 - `scope`: "global" or "project" (determines applicability)
 - `project_path`: Set for project-scoped facts
 - `valid_from`/`valid_to`: Temporal validity window
-- `reaffirmed_at` / `expiring_since` (schema v21): Drive the `active` → `expiring` → `expired` lifecycle. Only ratification resets the clock; passive recall never does
+- `reaffirmed_at` / `expiring_since` (schema v21): Facts older than 180 days move from `active` to `expiring`, which flags them for review but keeps them in recall. Age alone never expires a fact. Only ratification resets the clock; passive recall never does
 - `last_recalled_at` (schema v17): Set by `Sweep::RecallTimestampRefresher` from activity_events; powers `claude-memory stats --stale` and the dashboard's "stale" needs-review count
 
 ### Scope System

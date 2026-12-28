@@ -17,8 +17,7 @@ module ClaudeMemory
         otel_event_retention_days: 14,
         otel_trace_retention_days: 7,
         observation_info_ttl_days: 30,
-        stale_fact_threshold_days: 180,
-        ratify_window_days: 30
+        stale_fact_threshold_days: 180
       }.freeze
 
       attr_reader :store
@@ -38,15 +37,15 @@ module ClaudeMemory
           .update(status: "expired")
       end
 
-      # Stage 1 of the two-stage expiry lifecycle (#14): active → expiring.
+      # Flag old facts for review (#14): active → expiring. A flagged fact keeps
+      # recalling with a marker until it is ratified or rejected. Age alone never
+      # expires it: old and wrong are different things.
       # The decay clock keys off created_at and reaffirmed_at ONLY —
       # deliberately NOT last_recalled_at. That column is bulk-refreshed by
       # RecallTimestampRefresher on every passive recall/context-injection
       # touch, so counting it as freshness self-defeats decay: any fact the
       # hook keeps injecting would never expire, used or not. Ratification
       # (reaffirmed_at) is the explicit signal; mere surfacing is not.
-      # Expiring facts still recall (annotated, down-weighted); this only
-      # starts the ratification clock.
       # Returns: Integer count of facts moved to expiring
       def mark_expiring_facts
         cutoff = cutoff_time(@config[:stale_fact_threshold_days])
@@ -57,18 +56,14 @@ module ClaudeMemory
           .update(status: "expiring", expiring_since: Time.now.utc.iso8601)
       end
 
-      # Stage 2 (#14): expiring → expired after ratify_window_days without
-      # ratification. Ratifying returns a fact to active and clears
-      # expiring_since, so anything still expiring past the window is
-      # unratified by definition. Expired facts are excluded from default
-      # recall (like superseded) but never deleted.
-      # Returns: Integer count of expired facts
-      def expire_unratified_facts
-        cutoff = cutoff_time(@config[:ratify_window_days])
+      # Undo 0.14.0, which expired flagged facts after 30 days. Only that rule
+      # left expiring_since set on an expired fact.
+      # Returns: Integer count of facts returned to review
+      def restore_age_expired_facts
         @store.facts
-          .where(status: "expiring")
-          .where { expiring_since < cutoff }
-          .update(status: "expired")
+          .where(status: "expired")
+          .exclude(expiring_since: nil)
+          .update(status: "expiring")
       end
 
       # Expire disputed facts older than TTL.
@@ -78,7 +73,7 @@ module ClaudeMemory
         @store.facts
           .where(status: "disputed")
           .where { created_at < cutoff }
-          .update(status: "expired")
+          .update(status: "expired", expiring_since: nil)
       end
 
       # Collapse duplicate multi-value facts. Before the resolver-level

@@ -173,7 +173,7 @@ RSpec.describe ClaudeMemory::Hook::ContextInjector do
         manager.project_store.facts.where(id: id)
           .update(status: "expiring", expiring_since: Time.now.utc.iso8601)
 
-        expect(injector.generate_context).to match(/2-space indentation  \S+ .*expir/i)
+        expect(injector.generate_context).to match(/2-space indentation  .*needs review/)
       end
     end
   end

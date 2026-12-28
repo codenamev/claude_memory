@@ -5,6 +5,11 @@ module ClaudeMemory
     # Domain model representing a fact in the memory system.
     # Encapsulates business logic and validation. Instances are immutable (frozen).
     class Fact
+      # Believed to be true. "expiring" facts are flagged for review, not withdrawn.
+      CURRENT_STATUSES = %w[active expiring].freeze
+      # Judged wrong or retired; recall never returns these.
+      WITHDRAWN_STATUSES = %w[rejected expired].freeze
+
       attr_reader :id, :docid, :subject_name, :predicate, :object_literal,
         :status, :confidence, :scope, :project_path,
         :valid_from, :valid_to, :created_at

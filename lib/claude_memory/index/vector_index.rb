@@ -102,7 +102,7 @@ module ClaudeMemory
         rows = @store.facts
           .where(vec_indexed_at: nil)
           .where(Sequel.~(embedding_json: nil))
-          .where(status: "active")
+          .where(status: Domain::Fact::CURRENT_STATUSES)
           .select(:id, :embedding_json)
           .order(:id)
           .limit(limit)

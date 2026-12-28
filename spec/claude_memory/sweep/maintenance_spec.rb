@@ -90,21 +90,20 @@ RSpec.describe ClaudeMemory::Sweep::Maintenance do
     end
   end
 
-  describe "#expire_unratified_facts" do
-    it "expires facts past the ratification window" do
-      id = create_fact(status: "expiring", days_ago: 300, expiring_since: days_ago_iso(45))
-      expect(maintenance.expire_unratified_facts).to eq(1)
-      expect(store.facts.where(id: id).first[:status]).to eq("expired")
+  describe "#restore_age_expired_facts" do
+    it "returns facts expired by age to review" do
+      id = create_fact(status: "expired", days_ago: 300, expiring_since: days_ago_iso(45))
+      expect(maintenance.restore_age_expired_facts).to eq(1)
+      expect(store.facts.where(id: id).get(:status)).to eq("expiring")
     end
 
-    it "leaves facts still inside the window" do
-      create_fact(status: "expiring", days_ago: 300, expiring_since: days_ago_iso(5))
-      expect(maintenance.expire_unratified_facts).to eq(0)
-    end
+    it "leaves facts expired for any other reason" do
+      create_fact(status: "expired", days_ago: 300)
+      disputed = create_fact(status: "disputed", days_ago: 300, expiring_since: days_ago_iso(45))
+      maintenance.expire_disputed_facts
 
-    it "ignores non-expiring facts" do
-      create_fact(status: "active", days_ago: 300)
-      expect(maintenance.expire_unratified_facts).to eq(0)
+      expect(maintenance.restore_age_expired_facts).to eq(0)
+      expect(store.facts.where(id: disputed).get(:status)).to eq("expired")
     end
   end
 

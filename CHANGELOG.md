@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **Facts no longer expire because of their age.** 0.14.0 dropped a fact from recall 210 days after it was written unless someone ratified it, which would have hidden most long-lived decisions and conventions. Facts older than 180 days are still flagged for review, and now stay in recall, the published snapshot, and vector search until you ratify or reject them. The first sweep restores any fact that 0.14.0 expired this way. A new value for the same slot now also replaces a flagged one.
+- **Recall no longer returns rejected or expired facts.** Search ignored a fact's status, so a fact you had rejected could still come back, and could push a real one out of the results.
 - **SessionStart injects your decisions and conventions instead of guesses.** Sections were filled by text search, so "Decisions" listed facts such as `uses_framework = rails` that merely shared a transcript with the word. Across 492 recorded sessions, 2% of injected facts were decisions, conventions, or architecture. Sections are now selected by predicate, newest first, and stack facts are left out.
 - **Ingest no longer turns technology names into facts.** The regex extractor recorded any database, framework, language, or platform it found in a transcript, most often in tool output. Ingest now only records the transcript. Facts come from Claude (`memory.store_extraction`, `/distill-transcripts`) or from `claude-memory import-auto-memory`.
 

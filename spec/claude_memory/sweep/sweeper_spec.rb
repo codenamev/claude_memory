@@ -170,4 +170,28 @@ RSpec.describe ClaudeMemory::Sweep::Sweeper do
       expect(stats[:escalation_level]).to eq(:normal)
     end
   end
+
+  describe "fact aging" do
+    def insert_old_fact(predicate, status: "active", **attrs)
+      entity_id = store.find_or_create_entity(type: "repo", name: "repo")
+      id = store.insert_fact(subject_entity_id: entity_id, predicate: predicate, object_literal: "x", status: status)
+      store.facts.where(id: id).update(created_at: "2020-01-01T00:00:00Z", **attrs)
+      id
+    end
+
+    it "does NOT expire a fact however long it goes unratified" do
+      id = insert_old_fact("convention", status: "expiring", expiring_since: "2020-07-01T00:00:00Z")
+      3.times { described_class.new(store).run! }
+      expect(store.facts.where(id: id).get(:status)).to eq("expiring")
+    end
+
+    it "retires a regex guess for good, even one that 0.14.0 expired by age" do
+      id = insert_old_fact("uses_framework", status: "expired", expiring_since: "2020-07-01T00:00:00Z")
+      content_id = store.upsert_content_item(source: "claude_code", text_hash: "a" * 64, byte_len: 1, raw_text: "x")
+      store.insert_provenance(fact_id: id, content_item_id: content_id, quote: "x", strength: "inferred")
+
+      2.times { described_class.new(store).run! }
+      expect(store.facts.where(id: id).first).to include(status: "expired", expiring_since: nil)
+    end
+  end
 end
