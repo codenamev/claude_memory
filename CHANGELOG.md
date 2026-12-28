@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **SessionStart injects your decisions and conventions instead of guesses.** Sections were filled by text search, so "Decisions" listed facts such as `uses_framework = rails` that merely shared a transcript with the word. Across 492 recorded sessions, 2% of injected facts were decisions, conventions, or architecture. Sections are now selected by predicate, newest first, and stack facts are left out.
+- **Ingest no longer turns technology names into facts.** The regex extractor recorded any database, framework, language, or platform it found in a transcript, most often in tool output. Ingest now only records the transcript. Facts come from Claude (`memory.store_extraction`, `/distill-transcripts`) or from `claude-memory import-auto-memory`.
+
+### Changed
+
+- **The sweep retires what the regex extractor recorded.** Those stack facts and observations move to `expired`, and conflicts with them are resolved. Nothing is deleted: `claude-memory ratify <id>` restores a fact. Facts you ratified, or that have any other support, are untouched.
+- **Conversation is kept indefinitely; tool output expires.** After 30 days a transcript was deleted unless a fact cited it. It is now reduced to what you and Claude said, and deleted only if that is empty. Transcripts cited by a fact stay whole.
+
+### Removed
+
+- The SessionStart prompts asking Claude to extract facts from raw transcripts and auto-memory files. Claude acted on none of the 78 most recent. `claude-memory show --pending` is deprecated and has no effect.
+- The distillation-backlog checks in `doctor` and `audit` (C003).
+
 ## [0.14.0] - 2026-12-28
 
 Theme: **Facts that expire, and memory that keeps running.** Adds a fact lifecycle with explicit ratification, and fixes several ways memory could stop working or grow without bound. Two schema migrations (v21, v22) run automatically. No breaking changes.

@@ -158,24 +158,16 @@ module ClaudeMemory
           .delete
       end
 
-      # Delete old content items not referenced by any provenance.
-      # Also removes their FTS index entries.
-      # Returns: Integer count of deleted content items
+      # Reduce old content items to their conversation, deleting those with none.
+      # Returns: Integer count of content items condensed or deleted
       def prune_old_content
-        cutoff = cutoff_time(@config[:content_retention_days])
-        referenced_ids = @store.provenance.exclude(content_item_id: nil).select(:content_item_id)
-        prunable = @store.content_items
-          .where { ingested_at < cutoff }
-          .exclude(id: referenced_ids)
+        ContentCondenser.new(@store).condense_before(cutoff_time(@config[:content_retention_days]))
+      end
 
-        fts = ClaudeMemory::Index::LexicalFTS.new(@store)
-        prunable.select(:id, :raw_text).each do |row|
-          fts.remove_content_item(row[:id], row[:raw_text])
-        rescue
-          # [ANTI-PATTERN IGNORED]: FTS entry may not exist for this row; best-effort removal during GC
-        end
-
-        prunable.delete
+      # Expire facts and observations recorded by the old regex extractor.
+      # Returns: Hash of retired :facts and :observations counts
+      def retire_regex_extractions
+        RegexExtractionRetirement.new(@store).run
       end
 
       # Backfill vector index for unindexed facts.

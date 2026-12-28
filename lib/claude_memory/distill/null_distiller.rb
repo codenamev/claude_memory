@@ -2,6 +2,9 @@
 
 module ClaudeMemory
   module Distill
+    # Regex extractor, kept as a benchmark baseline. It does not run on ingest:
+    # a technology name in a transcript is usually tool output, not a fact about
+    # the project.
     class NullDistiller < Distiller
       DECISION_PATTERNS = [
         /\b(?:we\s+)?decided\s+to\s+(.+)/i,

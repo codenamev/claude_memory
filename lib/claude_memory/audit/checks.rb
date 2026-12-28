@@ -53,25 +53,6 @@ module ClaudeMemory
         end
       end
 
-      # C003 — Distillation backlog (warn ≥ 25, error ≥ 100).
-      def distillation_backlog(manager)
-        store = manager.store_if_exists("project")
-        return [] unless store
-        distilled_ids = store.ingestion_metrics.select(:content_item_id).distinct
-        pending = store.content_items.exclude(id: distilled_ids).count
-        return [] if pending < 25
-
-        severity = (pending >= 100) ? :error : :warn
-        [Finding.new(
-          id: "C003",
-          severity: severity,
-          title: "#{pending} content items not yet deeply distilled",
-          detail: "Backlog grows when SessionStart distillation prompts aren't acknowledged with memory.mark_distilled. A large backlog means the same text gets re-extracted across sessions, increasing hallucination rate.",
-          suggestion: "Triage with /distill-transcripts (interactive) OR mark all distilled if you accept the backlog is noise: claude-memory sweep --mark-all-distilled",
-          fact_ids: []
-        )]
-      end
-
       # C004 — memory.decisions leaking non-decision predicates.
       def shortcut_decision_leak(manager)
         results = Shortcuts.decisions(manager, limit: 50)

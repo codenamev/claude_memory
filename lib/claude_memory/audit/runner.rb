@@ -13,7 +13,6 @@ module ClaudeMemory
         open_conflicts
         single_cardinality_multiplicity
         single_cardinality_churn
-        distillation_backlog
         shortcut_decision_leak
         shortcut_convention_scope
         duplicate_global_conventions

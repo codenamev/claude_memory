@@ -254,7 +254,7 @@ Everything else under `lib/claude_memory/`. Specifically:
 - All of `Resolve::*` (truth maintenance internals).
 - All of `Sweep::*` (maintenance internals).
 - All of `Index::*` (indexing internals — `LexicalFTS`, `VectorIndex`).
-- All of `Hook::Handler` and `Hook::DistillationRunner` (use the CLI hook subcommands instead).
+- All of `Hook::Handler` (use the CLI hook subcommands instead).
 - All of `MCP::*` except via the public MCP-tool protocol (use `claude-memory serve-mcp` and the JSON-RPC interface).
 - All of `Commands::*` except via the CLI (don't call command classes directly from external Ruby).
 - All of `Dashboard::*` (treat the dashboard as a black box; don't import its panel classes).
@@ -321,8 +321,7 @@ Run before tagging a release; wire into CI on the project's own DB to catch in-c
 3. `memory.conventions` returns at least one project-scope fact when project conventions exist (regression guard against the pre-0.12 global-only filter).
 4. `memory.decisions` returns only `decision`-predicate facts (no `uses_*` leakage).
 5. `memory.architecture` returns only predicates in `Shortcuts::SHORTCUTS[:architecture][:predicates]`.
-6. Distillation backlog < 100 (hard fail) / < 25 (warning).
-7. Project active facts ≥ 5 (sanity floor — catches over-aggressive rejection).
+6. Project active facts ≥ 5 (sanity floor — catches over-aggressive rejection).
 
 Run via `bundle exec rspec spec/benchmarks/health/ --tag benchmark`. The
 spec is **local-only** — `.claude/memory.sqlite3` is git-lfs tracked and CI
@@ -338,7 +337,7 @@ Listed here for honesty — these surfaces look public but are not.
 
 - **Dashboard JSON HTTP API.** The `claude-memory dashboard` server's endpoints are an internal interface for the bundled UI. Don't build scripts against `GET /api/trust` etc. — endpoints, response shapes, and even URL paths may change without notice.
 - **`activity_events.detail_json` fields not in `spec/smoke/expected_fields.yml`.** Inspecting a missing field during debugging is fine; relying on it in scripts is not.
-- **The exact text of `additionalContext`.** The Markdown sections (`## Decisions`, `## Conventions`, `## Architecture`, `## Pending Knowledge Extraction`, `## Auto-Memory Mirror`) and their order are stable; the per-fact rendering format inside each section is tuned for prompt quality and may change. The `## Observations` and `## Observation Reflection` sections (observational layer) and the published `.claude/rules/claude_memory.observations.md` snapshot are **experimental** while the layer is built out.
+- **The exact text of `additionalContext`.** The Markdown sections (`## Decisions`, `## Conventions`, `## Architecture`) and their order are stable, and each appears only when it has facts to show; `## Pending Knowledge Extraction` and `## Auto-Memory Mirror Candidates` were removed in 0.14.1; the per-fact rendering format inside each section is tuned for prompt quality and may change. The `## Observations` and `## Observation Reflection` sections (observational layer) and the published `.claude/rules/claude_memory.observations.md` snapshot are **experimental** while the layer is built out.
 - **Internal env vars** (anything not listed in `Configuration` instance methods or in this doc). Examples that exist but are internal: `CLAUDE_MEMORY_LOG_LEVEL`, debug flags surfaced during development.
 - **Test/spec/fixture infrastructure.** `spec/benchmarks/`, `spec/evals/`, `spec/support/` are not public APIs.
 - **Plugin-format paths.** `.claude-plugin/`, `scripts/serve-mcp.sh`, etc. are part of the Claude Code plugin format integration; treat them as opaque.

@@ -3,23 +3,22 @@
 module ClaudeMemory
   module Hook
     # Generates context for SessionStart hook injection.
-    # Queries both global and project databases for key facts
-    # and formats them as concise context for Claude.
+    # Lists the newest decisions, conventions, and architecture facts from both
+    # databases. Sections are selected by predicate, not by text search: a search
+    # for "decision" returns whatever facts share a transcript with that word.
+    # Stack facts (uses_*) are left out because Claude can read the repository.
     class ContextInjector
-      MAX_DECISIONS = 5
-      MAX_CONVENTIONS = 5
-      MAX_ARCHITECTURE = 5
+      MAX_FACTS_PER_SECTION = 5
       MAX_OBSERVATIONS = 10
       MAX_PROMOTION_CANDIDATES = 5
-      MAX_UNDISTILLED = 3
-      MAX_MIRROR_CANDIDATES = 5
 
       FRESH_SESSION_SOURCES = %w[startup resume clear].freeze
 
-      QUERIES = {
-        decisions: {query: "decision constraint rule requirement", scope: "all"},
-        conventions: {query: "convention style format pattern prefer", scope: "all"},
-        architecture: {query: "uses framework implements architecture pattern", scope: "all"}
+      # Section title => predicates, in injection order.
+      SECTIONS = {
+        "Decisions" => %w[decision],
+        "Conventions" => %w[convention],
+        "Architecture" => %w[architecture]
       }.freeze
 
       # Fact IDs and subjects that `generate_context` injected on the most recent
@@ -34,11 +33,9 @@ module ClaudeMemory
       attr_reader :emitted_fact_ids, :emitted_subjects, :emitted_facts_by_scope,
         :emitted_observation_count
 
-      def initialize(manager, source: nil, auto_memory_mirror: nil, stale_threshold_days: nil)
+      def initialize(manager, source: nil, stale_threshold_days: nil)
         @manager = manager
         @source = source
-        @recall = Recall.new(manager)
-        @auto_memory_mirror = auto_memory_mirror
         @stale_threshold_days = stale_threshold_days
         @emitted_fact_ids = []
         @emitted_subjects = []
@@ -51,42 +48,19 @@ module ClaudeMemory
         @emitted_subjects = []
         @emitted_facts_by_scope = Hash.new { |h, k| h[k] = [] }
         @emitted_observation_count = 0
-        sections = []
+        sections = SECTIONS.filter_map do |title, predicates|
+          ContextPresenter.section(title, fetch(predicates))
+        end
 
-        decisions = fetch(:decisions, MAX_DECISIONS)
-        sections << ContextPresenter.section("Decisions", decisions) if decisions.any?
-
-        conventions = fetch(:conventions, MAX_CONVENTIONS)
-        sections << ContextPresenter.section("Conventions", conventions) if conventions.any?
-
-        architecture = fetch(:architecture, MAX_ARCHITECTURE)
-        sections << ContextPresenter.section("Architecture", architecture) if architecture.any?
-
-        # Block 1 of the two-block context: the episodic observation log. Sits
-        # ahead of the (fresh-session) undistilled "Pending Knowledge Extraction"
-        # tail (Block 2). Newest-first; only 🔴 carries a marker for the actor.
+        # The episodic observation log. Newest-first; only 🔴 carries a marker.
         observations = fetch_observations(MAX_OBSERVATIONS)
         @emitted_observation_count = observations.size
         obs_section = Observe::ObservationsRenderer.render(observations)
         sections << obs_section if obs_section
 
         if fresh_session?
-          undistilled = fetch_undistilled(MAX_UNDISTILLED)
-          if undistilled.any?
-            sections << ContextPresenter.distillation_prompt(undistilled)
-            # The episodic-capture ask is its own prominent section (#72), not a
-            # buried paragraph inside the deep-distill prompt.
-            sections << ContextPresenter.observation_capture_prompt
-          end
-
           promotion = fetch_promotion_candidates(MAX_PROMOTION_CANDIDATES)
           sections << ContextPresenter.observation_reflection(promotion) if promotion.any?
-
-          mirror_candidates = fetch_mirror_candidates(MAX_MIRROR_CANDIDATES)
-          if mirror_candidates.any?
-            sections << ContextPresenter.auto_memory_mirror(mirror_candidates)
-            auto_memory_mirror.commit(mirror_candidates)
-          end
         end
 
         return nil if sections.empty?
@@ -113,9 +87,8 @@ module ClaudeMemory
         @source.nil? || FRESH_SESSION_SOURCES.include?(@source)
       end
 
-      def fetch(category, limit)
-        config = QUERIES.fetch(category)
-        results = @recall.query(config[:query], limit: limit, scope: config[:scope])
+      def fetch(predicates)
+        results = Shortcuts.collect_facts(@manager, predicates, MAX_FACTS_PER_SECTION)
         results.filter_map do |r|
           fact = r[:fact]
           next unless fact
@@ -131,7 +104,7 @@ module ClaudeMemory
           formatted
         end
       rescue => e
-        ClaudeMemory.logger.debug("ContextInjector#fetch(#{category}) failed: #{e.message}")
+        ClaudeMemory.logger.debug("ContextInjector#fetch(#{predicates.join(", ")}) failed: #{e.message}")
         []
       end
 
@@ -175,51 +148,6 @@ module ClaudeMemory
       rescue => e
         ClaudeMemory.logger.warn("ContextInjector#fetch_observations failed: #{e.message}")
         []
-      end
-
-      def fetch_undistilled(limit)
-        stores = []
-        stores << @manager.project_store if @manager.project_store
-        stores << @manager.global_store if @manager.global_store
-
-        items = stores.flat_map { |s|
-          s.undistilled_content_items(limit: limit, min_length: 200)
-        }
-
-        items
-          .sort_by { |i| i[:occurred_at] || "" }
-          .reverse
-          .first(limit)
-      rescue => e
-        ClaudeMemory.logger.warn("ContextInjector#fetch_undistilled failed: #{e.message}")
-        []
-      end
-
-      def fetch_mirror_candidates(limit)
-        mirror = auto_memory_mirror
-        return [] unless mirror
-        mirror.pending_candidates(limit: limit)
-      rescue => e
-        ClaudeMemory.logger.warn("ContextInjector#fetch_mirror_candidates failed: #{e.message}")
-        []
-      end
-
-      def auto_memory_mirror
-        @auto_memory_mirror ||= build_default_mirror
-      end
-
-      def build_default_mirror
-        project_path = @manager.respond_to?(:project_path) ? @manager.project_path : nil
-        return nil unless project_path
-
-        config = Configuration.new
-        AutoMemoryMirror.new(
-          auto_memory_dir: AutoMemoryMirror.default_dir(project_path, config.claude_config_dir),
-          state_file: AutoMemoryMirror.default_state_file(project_path)
-        )
-      rescue => e
-        ClaudeMemory.logger.debug("ContextInjector#build_default_mirror failed: #{e.message}")
-        nil
       end
     end
   end

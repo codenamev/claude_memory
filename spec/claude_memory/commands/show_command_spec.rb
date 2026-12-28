@@ -98,32 +98,9 @@ RSpec.describe ClaudeMemory::Commands::ShowCommand do
       expect(stdout.string).to include("(source=resume)")
     end
 
-    it "suppresses the pending-knowledge dump by default" do
-      # Seed an undistilled content_item that would normally trigger
-      # the "Pending Knowledge Extraction" section on a fresh session.
-      text = "raw transcript dump that should not appear by default " * 20
-      manager.project_store.upsert_content_item(
-        source: "claude_code", session_id: "sess-x",
-        text_hash: Digest::SHA256.hexdigest(text),
-        byte_len: text.bytesize, raw_text: text
-      )
-
-      command.call([])
-
-      expect(stdout.string).not_to include("Pending Knowledge Extraction")
-    end
-
-    it "includes the pending-knowledge dump when --pending is passed" do
-      text = "raw transcript dump that should appear with --pending " * 20
-      manager.project_store.upsert_content_item(
-        source: "claude_code", session_id: "sess-x",
-        text_hash: Digest::SHA256.hexdigest(text),
-        byte_len: text.bytesize, raw_text: text
-      )
-
-      command.call(["--pending"])
-
-      expect(stdout.string).to include("Pending Knowledge Extraction")
+    it "accepts the deprecated --pending flag with a warning" do
+      expect(command.call(["--pending"])).to eq(0)
+      expect(stderr.string).to include("--pending").and include("no longer injected")
     end
   end
 

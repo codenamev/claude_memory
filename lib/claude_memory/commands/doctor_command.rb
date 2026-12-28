@@ -20,8 +20,6 @@ module ClaudeMemory
         checks = [
           Checks::DatabaseCheck.new(manager.global_db_path, "global"),
           Checks::DatabaseCheck.new(manager.project_db_path, "project"),
-          Checks::DistillCheck.new(manager.global_db_path, "global"),
-          Checks::DistillCheck.new(manager.project_db_path, "project"),
           Checks::FtsRankCheck.new(manager.global_db_path, "global"),
           Checks::FtsRankCheck.new(manager.project_db_path, "project"),
           Checks::NovelPredicateCheck.new(manager.global_db_path, "global"),

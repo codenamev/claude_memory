@@ -42,6 +42,11 @@ module ClaudeMemory
 
         maintenance = build_maintenance(:normal)
 
+        run_if_within_budget do
+          retired = maintenance.retire_regex_extractions
+          @stats[:regex_facts_retired] = retired[:facts]
+          @stats[:regex_observations_retired] = retired[:observations]
+        end
         run_if_within_budget { @stats[:proposed_facts_expired] = maintenance.expire_proposed_facts }
         run_if_within_budget { @stats[:disputed_facts_expired] = maintenance.expire_disputed_facts }
         run_if_within_budget { @stats[:facts_marked_expiring] = maintenance.mark_expiring_facts }

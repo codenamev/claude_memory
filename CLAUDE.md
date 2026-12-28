@@ -111,12 +111,12 @@ bin/run-evals --comparative --setup-competitors  # Install + run in one step
 
 ### Distillation Extraction Accuracy
 
-NullDistiller (regex, Layer 1):
+NullDistiller (regex baseline, not used in the pipeline since 0.14.1):
   - Concept Recall: 0.952 (regex-detectable entities/facts)
   - Fact Precision: 0.935, Fact Recall: 1.000 (on 31 test cases) — deliberately high-recall ("extract every mention, filter downstream"); see improvements.md #70
   - Pipeline latency: P95 < 5ms (medium text)
 
-Claude Code (LLM, Layers 2+3):
+Claude Code (LLM):
   - Concept Recall: 0.902 (all 41 cases)
   - Concept Recall on semantic cases: 0.900 (vs NullDistiller's 0.333)
   - Avg facts stored per case: 1.6
@@ -136,7 +136,7 @@ The `Store::StoreManager` class manages both connections. Commands query both da
 ```
 Transcripts → Ingest → Index (FTS5)
                    ↓
-             Distill → Extract entities/facts + scope hints
+             Claude → Writes facts and observations (MCP tools, auto-memory import)
                    ↓
              Resolve → Truth maintenance (supersession/conflicts)
                    ↓
@@ -145,15 +145,15 @@ Transcripts → Ingest → Index (FTS5)
              Publish → .claude/rules/claude_memory.generated.md
 ```
 
-### Three-Layer Distillation
+### Where Facts Come From
 
-The distillation pipeline operates at three levels of depth:
+Ingest records transcripts and nothing more. Facts are written by Claude or by a person, never by pattern matching over transcript text, because technology names in tool output say nothing about the project.
 
-- **Layer 1: NullDistiller** (automatic, regex, free) — Runs in the ingest pipeline on every hook event. Extracts entities, facts, and scope hints using pattern matching. P95 latency < 5ms.
-- **Layer 2: Context Hook Injection** (automatic, LLM, zero extra cost) — At SessionStart, undistilled content is injected into the session via `hookSpecificOutput.additionalContext` with extraction instructions. Claude Code itself acts as the distiller, extracting structured facts at no additional API cost. The same prompt also asks Claude to emit episodic **observations** (the Layer-2 Claude-as-observer) in the `observations` field of its `memory.store_extraction` call — coerced/validated at the handler border and persisted via the resolver alongside facts.
-- **Layer 3: `/distill-transcripts` Skill** (manual, on-demand) — Deep extraction triggered by the user. Processes undistilled content with depth-aware prompts (initial extraction, consolidation, contradiction resolution).
+- **`memory.store_extraction`** — Claude records facts and observations during a session.
+- **`claude-memory import-auto-memory`** — imports the notes Claude Code keeps in its own auto memory.
+- **`/distill-transcripts` skill** — on-demand extraction from stored transcripts. `memory.undistilled` lists unprocessed ones and `memory.mark_distilled` marks them done.
 
-New MCP tools `memory.undistilled` and `memory.mark_distilled` support the pipeline by tracking which content items have been deeply distilled.
+`Distill::NullDistiller` (the regex extractor that ran on every ingest before 0.14.1) remains only as a benchmark baseline. `Sweep::RegexExtractionRetirement` expires what it recorded.
 
 ### Module Structure
 
@@ -210,7 +210,7 @@ New MCP tools `memory.undistilled` and `memory.mark_distilled` support the pipel
   - Optimized with batch queries to eliminate N+1 issues
 
 - **`Distill`**: Fact extraction interface (`distill/`)
-  - Pluggable distiller design (current: NullDistiller stub)
+  - Pluggable distiller design (`NullDistiller` is a benchmark baseline)
   - Extracts entities, facts, scope hints from content
   - `ReferenceMaterialDetector`: classifies "X is a plugin/library/tool" templates, LOC counts, "by Firstname Lastname" attributions as reference material. Runs in `ManagementHandlers#store_extraction` so mislabeling can't persist
   - `BareConclusionDetector` (0.11.0+): production-side mirror of the SessionStart prompt's reason-clause requirement. Pure function — flags `decision` / `convention` facts whose object lacks a reason-clause signal ("because", "so that", "to avoid", etc.). Powers the `quality_score` metric on the Trust panel and the digest's Quality section.
@@ -227,6 +227,7 @@ New MCP tools `memory.undistilled` and `memory.mark_distilled` support the pipel
   - Returns facts with provenance receipts
 
 - **`Sweep`**: Maintenance and pruning (`sweep/`)
+  - `ContentCondenser`: after 30 days, reduces a transcript to what the user and Claude said and drops the rest. Conversation is kept indefinitely; transcripts cited by a fact stay whole
 
 - **`Publish`**: Snapshot generation (`publish.rb`)
   - Uses FileSystem abstraction for testability
@@ -240,8 +241,8 @@ New MCP tools `memory.undistilled` and `memory.mark_distilled` support the pipel
 - **`Hook`**: Hook entrypoint handlers (`hook/`)
   - Reads stdin JSON from Claude Code hooks
   - Routes to ingest/sweep/publish commands
-  - `DistillationRunner`: Manages context hook injection with undistilled content for LLM extraction
-  - `AutoMemoryMirror` (0.10.0): On fresh sessions, scans `~/.claude/projects/<slug>/memory/*.md` for new/changed entries and surfaces them as extraction candidates in the SessionStart context. State diffed by md5 in `.claude/auto_memory_mirror.json`; bounded to 5 candidates per session, 1500 chars each.
+  - `ContextInjector`: Injects the newest decisions, conventions, and architecture facts, selected by predicate. Stack facts (`uses_*`) are left out because Claude can read the repository
+  - `AutoMemoryMirror`: Finds new and changed files in `~/.claude/projects/<slug>/memory/`
 
 ### Database Schema
 
@@ -380,7 +381,7 @@ ClaudeMemory integrates with Claude Code via hooks in `.claude/settings.json`:
 - **Context hook**: Triggers on SessionStart (and PreCompact — see below)
   - Calls `claude-memory hook context`
   - Injects recent facts via `hookSpecificOutput.additionalContext`
-  - Two-block layout (observational layer): Block 1 = the episodic observation log (`Observe::ObservationsRenderer`, 🔴-marked), Block 2 = the undistilled "Pending Knowledge Extraction" tail. `ContextInjector#emitted_observation_count` feeds the `hook_context` telemetry.
+  - Appends the episodic observation log (`Observe::ObservationsRenderer`, 🔴-marked) after the facts. `ContextInjector#emitted_observation_count` feeds the `hook_context` telemetry.
   - On **PreCompact** the same `claude-memory hook context` injects only the reflection nudge (`ContextInjector#reflection_context` — the promote/consolidate instructions for corroborated/related observations), not the full snapshot, since PreCompact is context-pressure (Mastra's token-threshold analog). `HooksConfigurator` wires it into the PreCompact hook set alongside ingest + sweep.
 
 - **Sweep hook**: Triggers on PreCompact/SessionEnd events
