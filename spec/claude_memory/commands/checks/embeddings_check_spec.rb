@@ -41,5 +41,13 @@ RSpec.describe ClaudeMemory::Commands::Checks::EmbeddingsCheck do
         expect(result[:warnings].join).to include("setup-vectors")
       end
     end
+
+    context "when the configured provider's gem is missing" do
+      it "names the gem instead of crashing doctor" do
+        allow(ClaudeMemory::Embeddings).to receive(:resolve).and_raise(LoadError, "fastembed gem is required")
+        expect(result[:status]).to eq(:warning)
+        expect(result[:message]).to include("fastembed gem is required")
+      end
+    end
   end
 end

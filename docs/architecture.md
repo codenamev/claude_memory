@@ -175,7 +175,7 @@ end
 
 #### MCP (`mcp/`)
 - Model Context Protocol server
-- Exposes 28 tools including: recall, explain, promote, status, decisions, conventions, architecture, semantic search, check_setup, the observational-layer tools (observations, promote_observation, consolidate_observations), and more
+- Exposes 30 tools including: recall, explain, promote, status, decisions, conventions, architecture, semantic search, check_setup, the observational-layer tools (observations, promote_observation, consolidate_observations), and more
 - `ResponseFormatter`: Consistent MCP response formatting
 - `SetupStatusAnalyzer`: Initialization and version status analysis
 
