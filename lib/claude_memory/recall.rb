@@ -49,7 +49,7 @@ module ClaudeMemory
     def initialize(store_or_manager, fts: nil, project_path: nil, env: ENV, embedding_generator: nil)
       config = Configuration.new(env)
       resolved_project_path = project_path || config.project_dir
-      resolved_generator = embedding_generator || Embeddings.resolve(env: env)
+      resolved_generator = embedding_generator || resolve_generator(env)
 
       @engine = if store_or_manager.is_a?(Store::StoreManager)
         DualEngine.new(
@@ -170,6 +170,18 @@ module ClaudeMemory
       raise ArgumentError, "Must provide 2-5 concepts" unless (2..5).cover?(concepts.size)
 
       @engine.query_concepts(concepts, limit: limit, scope: scope)
+    end
+
+    private
+
+    # Recall must still answer lexically when the configured provider's gem is
+    # missing. It deliberately does not fall back to tfidf: that would query an
+    # index built at another width.
+    def resolve_generator(env)
+      Embeddings.resolve(env: env)
+    rescue LoadError => e
+      ClaudeMemory.logger.warn("Semantic search disabled: #{e.message}")
+      Embeddings::UnavailableProvider.new
     end
   end
 end

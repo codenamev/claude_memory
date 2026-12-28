@@ -44,7 +44,7 @@ module ClaudeMemory
             },
             warnings: warnings
           }
-        rescue => e
+        rescue LoadError, StandardError => e
           {
             status: :warning,
             label: "embeddings",
