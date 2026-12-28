@@ -4,12 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
+Theme: **Facts that expire, and memory that keeps running.** Adds a fact lifecycle with explicit ratification, and fixes several ways memory could stop working or grow without bound. Two schema migrations (v21, v22) run automatically. No breaking changes.
+
+### Upgrade Notes
+
+- **Older facts will start to expire.** The first sweeps after upgrading move active facts that are more than 180 days old to `expiring`, and to `expired` 30 days later unless ratified. Nothing is deleted. Confirm a fact with `claude-memory ratify <id>`, which also restores one that has already expired.
+- **Worktrees now share the main repository's project database.** Set `CLAUDE_MEMORY_ISOLATE_WORKTREES` to keep one database per worktree. Existing worktree databases are left in place but no longer read.
+
 ### Added
 
 - **Facts now expire unless someone confirms them (#14).** An active fact that is older than 180 days and has not been reaffirmed moves to `expiring`; after 30 more days without ratification it moves to `expired`. Expiring facts still recall, marked for confirmation. Expired facts leave default recall but are never deleted. Being recalled does not reset the clock, so a wrong fact that is often recalled can still age out. Migration v21 adds `reaffirmed_at` and `expiring_since` to `facts`.
 - **`claude-memory ratify <fact_id_or_docid> [--scope project|global]`** confirms a fact is still true, resets its clock, and restores it if it was expiring or expired.
 - **`memory.list_expiring_facts` and `memory.ratify_fact`** MCP tools let Claude raise expiring facts during a session. Superseded, rejected, and disputed facts cannot be ratified.
 - **The dashboard shows expiring facts** awaiting ratification.
+- **`doctor` warns when one subject has several active facts on an unrecognized predicate (#21).** Such predicates never supersede, so an outdated value can stay active beside its replacement.
 
 ### Fixed
 
@@ -19,6 +29,10 @@ All notable changes to this project will be documented in this file.
 - **SessionStart no longer reports a spurious hook error on fresh sessions.** The plugin's SessionStart `ingest` hook runs before the new session's transcript file exists, and `transcript_not_found` fell into the catch-all skip branch that exits `WARNING` (1) — so every session started with "SessionStart:startup hook error ... No stderr output" (the skip message went to stdout, which Claude Code doesn't surface on failure). A missing transcript at SessionStart is the expected state, not a warning: it now exits `SUCCESS`, and the remaining catch-all skip reasons write to stderr so any future non-zero exit shows a real message.
 - **The sweep no longer aborts on its own pruning step, so databases stop growing without bound.** `ingestion_metrics.content_item_id` was created (v7) as a plain `foreign_key ..., null: false` with no `ON DELETE` action, unlike the sibling `tool_calls` which cascades. `Sweep::Maintenance#prune_old_content` deletes aged content items carrying no provenance, and any such item that still had a metrics row raised `ForeignKeyConstraintViolation` — which escaped the sweeper, so one aged row aborted the entire sweep and nothing was ever pruned. Migration v22 rebuilds the table with `ON DELETE CASCADE`. Observed on a real workspace as a 507 MiB project DB holding 39 facts, where 340 content items were blocking the prune.
 - **`sqlite-vec` no longer silently reports itself unavailable on installed gems.** extralite 2.15 has no `Database#load_extension`, so `SqliteVec.load(conn)` raised `NoMethodError`; `VectorIndex#load_extension!` rescued `StandardError` and returned false, which every caller renders as "sqlite-vec not available". The gemspec allowed `~> 2.14` (admitting 2.15) while `Gemfile.lock` pinned 2.14, so the suite and `bundle exec` never saw it and only real installs lost vector recall. 2.15 is the only affected release, since 2.14 and 3.x both have the method, so the dependency is now `>= 2.14, != 2.15, < 3.0` — excluding the one bad version rather than everything above it. 3.x is held back separately: it requires Ruby >= 3.4 where this gem allows >= 3.2, and it turns foreign keys on by default. The probe also keeps its failure reason in `VectorIndex#load_error`, so an unusable extension no longer looks like an absent one.
+
+### Changed
+
+- **Retrieval benchmarks measure vector search again.** The fixture had stopped indexing embeddings, so semantic recall scored 0.0 without failing. Re-measured Recall@5: semantic 0.791, hybrid 0.761 (previously documented as 0.717). The semantic benchmark now fails below 0.6.
 
 ## [0.13.2] - 2026-06-27
 
