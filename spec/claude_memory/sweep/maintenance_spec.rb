@@ -31,14 +31,14 @@ RSpec.describe ClaudeMemory::Sweep::Maintenance do
     (Time.now - days * 86400).utc.iso8601
   end
 
-  def create_content(days_ago:)
+  def create_content(days_ago:, raw_text: "test content")
     ingested_at = (Time.now - days_ago * 86400).utc.iso8601
     store.content_items.insert(
       source: "test",
       ingested_at: ingested_at,
       text_hash: SecureRandom.hex(16),
       byte_len: 100,
-      raw_text: "test content"
+      raw_text: raw_text
     )
   end
 
@@ -90,21 +90,20 @@ RSpec.describe ClaudeMemory::Sweep::Maintenance do
     end
   end
 
-  describe "#expire_unratified_facts" do
-    it "expires facts past the ratification window" do
-      id = create_fact(status: "expiring", days_ago: 300, expiring_since: days_ago_iso(45))
-      expect(maintenance.expire_unratified_facts).to eq(1)
-      expect(store.facts.where(id: id).first[:status]).to eq("expired")
+  describe "#restore_age_expired_facts" do
+    it "returns facts expired by age to review" do
+      id = create_fact(status: "expired", days_ago: 300, expiring_since: days_ago_iso(45))
+      expect(maintenance.restore_age_expired_facts).to eq(1)
+      expect(store.facts.where(id: id).get(:status)).to eq("expiring")
     end
 
-    it "leaves facts still inside the window" do
-      create_fact(status: "expiring", days_ago: 300, expiring_since: days_ago_iso(5))
-      expect(maintenance.expire_unratified_facts).to eq(0)
-    end
+    it "leaves facts expired for any other reason" do
+      create_fact(status: "expired", days_ago: 300)
+      disputed = create_fact(status: "disputed", days_ago: 300, expiring_since: days_ago_iso(45))
+      maintenance.expire_disputed_facts
 
-    it "ignores non-expiring facts" do
-      create_fact(status: "active", days_ago: 300)
-      expect(maintenance.expire_unratified_facts).to eq(0)
+      expect(maintenance.restore_age_expired_facts).to eq(0)
+      expect(store.facts.where(id: disputed).get(:status)).to eq("expired")
     end
   end
 
@@ -135,9 +134,37 @@ RSpec.describe ClaudeMemory::Sweep::Maintenance do
   end
 
   describe "#prune_old_content" do
-    it "returns count of pruned content items" do
-      create_content(days_ago: 35)
+    let(:tool_output) { %({"type":"user","message":{"content":[{"type":"tool_result","content":"redis heroku"}]}}) }
+    let(:speech) { %({"type":"user","message":{"content":"Prefer small commits"}}) }
+
+    it "deletes aged content that holds no conversation" do
+      create_content(days_ago: 35, raw_text: tool_output)
       expect(maintenance.prune_old_content).to eq(1)
+      expect(store.content_items.count).to eq(0)
+    end
+
+    it "keeps the conversation from aged content and drops the rest" do
+      id = create_content(days_ago: 400, raw_text: "#{tool_output}\n#{speech}")
+      expect(maintenance.prune_old_content).to eq(1)
+      expect(store.content_items.where(id: id).get(:raw_text)).to eq("User: Prefer small commits")
+    end
+
+    it "reindexes the conversation so only it stays searchable" do
+      fts = ClaudeMemory::Index::LexicalFTS.new(store)
+      raw = "#{tool_output}\n#{speech}"
+      id = create_content(days_ago: 35, raw_text: raw)
+      fts.index_content_item(id, raw)
+
+      maintenance.prune_old_content
+
+      expect(fts.search("commits")).to eq([id])
+      expect(fts.search("heroku")).to be_empty
+    end
+
+    it "does not process the same content twice" do
+      create_content(days_ago: 35, raw_text: speech)
+      maintenance.prune_old_content
+      expect(maintenance.prune_old_content).to eq(0)
     end
 
     it "preserves content with provenance links" do
@@ -154,7 +181,7 @@ RSpec.describe ClaudeMemory::Sweep::Maintenance do
     end
 
     it "prunes aged content that still carries an ingestion metric" do
-      content_id = create_content(days_ago: 35)
+      content_id = create_content(days_ago: 35, raw_text: tool_output)
       store.record_ingestion_metrics(
         content_item_id: content_id,
         input_tokens: 10,

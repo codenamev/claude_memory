@@ -17,33 +17,28 @@ module ClaudeMemory
     # what you see here is what Claude actually receives — not a
     # rebuilt approximation that could drift.
     #
-    # The default suppresses the "Pending Knowledge Extraction" dump
-    # (which contains raw transcript JSON intended for LLM distillation)
-    # so the output stays human-readable. Pass `--pending` to see the
-    # full fresh-session payload, including those raw items.
+    # The default omits the observation-reflection prompt, which only fresh
+    # sessions receive. Pass `--source` to include it.
     class ShowCommand < BaseCommand
       VALID_SOURCES = %w[startup resume clear].freeze
 
-      # Any string outside FRESH_SESSION_SOURCES skips the pending-knowledge
-      # block. "preview" reads naturally in any debug log this surfaces in.
+      # Any string outside FRESH_SESSION_SOURCES skips the fresh-session
+      # sections. "preview" reads naturally in any debug log this surfaces in.
       NON_FRESH_SOURCE = "preview"
 
       def call(args)
         opts = parse_options(args, {source: nil, pending: false}) do |o|
           OptionParser.new do |parser|
-            parser.banner = "Usage: claude-memory show [--source SOURCE] [--pending]"
+            parser.banner = "Usage: claude-memory show [--source SOURCE]"
             parser.on("--source SOURCE", VALID_SOURCES,
-              "Simulate fresh-session source (#{VALID_SOURCES.join(", ")}). " \
-              "Forces inclusion of pending-knowledge and auto-memory-mirror " \
-              "sections regardless of --pending.") { |v| o[:source] = v }
-            parser.on("--pending",
-              "Include the pending-knowledge dump (raw transcript JSON " \
-              "for LLM distillation). Default suppresses it for readability.") { o[:pending] = true }
+              "Simulate a fresh session (#{VALID_SOURCES.join(", ")})") { |v| o[:source] = v }
+            parser.on("--pending", "Deprecated: has no effect") { o[:pending] = true }
           end
         end
         return 1 if opts.nil?
 
-        effective_source = opts[:source] || (opts[:pending] ? nil : NON_FRESH_SOURCE)
+        warn_pending_deprecated if opts[:pending]
+        effective_source = opts[:source] || NON_FRESH_SOURCE
 
         manager = Store::StoreManager.new
         manager.ensure_both!
@@ -71,6 +66,15 @@ module ClaudeMemory
       end
 
       private
+
+      def warn_pending_deprecated
+        Deprecations.warn(
+          name: "claude-memory show --pending",
+          removed_in: "1.0.0",
+          message: "Pending transcript text is no longer injected, so there is nothing to show.",
+          output: stderr
+        )
+      end
 
       def print_header(source)
         label = source ? " (source=#{source})" : ""

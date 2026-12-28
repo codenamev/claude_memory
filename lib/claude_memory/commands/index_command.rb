@@ -204,7 +204,7 @@ module ClaudeMemory
               next
             end
 
-            total = store.facts.where(vec_indexed_at: nil).where(Sequel.~(embedding_json: nil)).where(status: "active").count
+            total = store.facts.where(vec_indexed_at: nil).where(Sequel.~(embedding_json: nil)).where(status: Domain::Fact::CURRENT_STATUSES).count
             if total == 0
               stdout.puts "#{label.capitalize} database: All embeddings already in vec0 index"
               next
@@ -230,7 +230,7 @@ module ClaudeMemory
       def build_embedding_cache(store)
         cache = {}
         store.facts
-          .where(status: "active")
+          .where(status: Domain::Fact::CURRENT_STATUSES)
           .where(Sequel.~(embedding_json: nil))
           .select(:id, :subject_entity_id, :predicate, :object_entity_id, :object_literal, :embedding_json)
           .each do |fact|

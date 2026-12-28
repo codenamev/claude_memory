@@ -32,12 +32,6 @@ module ClaudeMemory
           project_path: project_path
         )
 
-        if result[:status] == :ingested && result[:content_id]
-          DistillationRunner.new(@store).distill_item(
-            result[:content_id], project_path: project_path
-          )
-        end
-
         log_activity("hook_ingest",
           status: (result[:status] == :ingested) ? "success" : "skipped",
           session_id: session_id, t0: t0,

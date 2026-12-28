@@ -40,14 +40,14 @@ RSpec.describe ClaudeMemory::Recall::StalenessAnnotator do
     it "flags expiring facts on any predicate, with days since expiring_since" do
       f = fact(predicate: "convention", status: "expiring", expiring_since: "2026-05-18T00:00:00Z")
       marker = described_class.marker_for(f, now: now)
-      expect(marker).to include("expiring")
+      expect(marker).to include("needs review")
       expect(marker).to include("10d ago")
-      expect(marker).to include("reaffirm")
+      expect(marker).to include("ratify if still true")
     end
 
     it "prefers the expiring marker over the heuristic stale marker" do
       marker = described_class.marker_for(fact(status: "expiring"), now: now)
-      expect(marker).to include("expiring")
+      expect(marker).to include("needs review")
       expect(marker).not_to include("verify before relying")
     end
 

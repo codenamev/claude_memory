@@ -90,7 +90,7 @@ module ClaudeMemory
 
       Core::FactQueryBuilder.build_facts_dataset(store)
         .where(Sequel[:facts][:predicate] => predicates,
-          Sequel[:facts][:status] => %w[active expiring])
+          Sequel[:facts][:status] => Domain::Fact::CURRENT_STATUSES)
         .reverse_order(Sequel[:facts][:id])
         .limit(limit)
         .all

@@ -41,7 +41,7 @@ module ClaudeMemory
       def fetch_all_provenance(content_ids)
         # Batch query: fetch ALL provenance records at once using WHERE IN
         # This replaces N individual queries (one per content_id)
-        @store.provenance
+        @store.recallable_provenance
           .select(:fact_id, :content_item_id)
           .where(content_item_id: content_ids)
           .all

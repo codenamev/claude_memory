@@ -76,7 +76,7 @@ module ClaudeMemory
         since = parse_time(fact[:expiring_since])
         days = since ? ((now - since) / 86_400).round : nil
         age = days ? " #{days}d ago" : ""
-        "⏳ expiring: unratified#{age} — reaffirm if still true, or let it expire"
+        "⏳ needs review: old and unconfirmed (flagged#{age}) — ratify if still true, reject if not"
       end
 
       def parse_time(value)

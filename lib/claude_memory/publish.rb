@@ -137,7 +137,7 @@ module ClaudeMemory
           Sequel[:facts][:created_at],
           Sequel[:entities][:canonical_name].as(:subject_name)
         )
-        .where(Sequel[:facts][:status] => "active")
+        .where(Sequel[:facts][:status] => Domain::Fact::CURRENT_STATUSES)
         .order(Sequel.desc(Sequel[:facts][:created_at]))
         .limit(100)
         .all

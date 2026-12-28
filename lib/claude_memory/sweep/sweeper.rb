@@ -13,7 +13,6 @@ module ClaudeMemory
         otel_trace_retention_days: 7,
         observation_info_ttl_days: 30,
         stale_fact_threshold_days: 180,
-        ratify_window_days: 30,
         default_budget_seconds: 5
       }.freeze
 
@@ -42,10 +41,16 @@ module ClaudeMemory
 
         maintenance = build_maintenance(:normal)
 
+        # Before the retirement below, so restored guesses are retired again.
+        run_if_within_budget { @stats[:age_expired_facts_restored] = maintenance.restore_age_expired_facts }
+        run_if_within_budget do
+          retired = maintenance.retire_regex_extractions
+          @stats[:regex_facts_retired] = retired[:facts]
+          @stats[:regex_observations_retired] = retired[:observations]
+        end
         run_if_within_budget { @stats[:proposed_facts_expired] = maintenance.expire_proposed_facts }
         run_if_within_budget { @stats[:disputed_facts_expired] = maintenance.expire_disputed_facts }
         run_if_within_budget { @stats[:facts_marked_expiring] = maintenance.mark_expiring_facts }
-        run_if_within_budget { @stats[:unratified_facts_expired] = maintenance.expire_unratified_facts }
         run_if_within_budget { @stats[:multi_value_facts_merged] = maintenance.dedupe_multi_value_facts }
         run_if_within_budget { @stats[:scope_leakage_fixed] = maintenance.fix_scope_leakage }
         run_if_within_budget { @stats[:orphaned_provenance_deleted] = maintenance.prune_orphaned_provenance }
@@ -142,7 +147,7 @@ module ClaudeMemory
 
         @store.facts
           .where(id: oldest_ids)
-          .update(status: "expired")
+          .update(status: "expired", expiring_since: nil)
       end
 
       def run_if_within_budget

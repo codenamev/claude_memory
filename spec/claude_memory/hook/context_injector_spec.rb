@@ -67,63 +67,6 @@ RSpec.describe ClaudeMemory::Hook::ContextInjector do
       end
     end
 
-    context "source filtering for distillation prompt" do
-      before do
-        # Create undistilled content long enough to trigger distillation prompt
-        store = manager.project_store
-        store.upsert_content_item(
-          source: "test",
-          session_id: "sess-undistilled",
-          text_hash: Digest::SHA256.hexdigest("a" * 300),
-          byte_len: 300,
-          raw_text: "a" * 300
-        )
-      end
-
-      it "includes distillation prompt when source is nil (backward compat)" do
-        inj = described_class.new(manager, source: nil)
-        context = inj.generate_context
-        expect(context).to include("Pending Knowledge Extraction")
-      end
-
-      it "requires a reason clause in the extraction prompt" do
-        inj = described_class.new(manager, source: "startup")
-        context = inj.generate_context
-        expect(context).to include("Reasoning requirement")
-        expect(context).to match(/because|so that/)
-      end
-
-      it "includes distillation prompt when source is 'startup'" do
-        inj = described_class.new(manager, source: "startup")
-        context = inj.generate_context
-        expect(context).to include("Pending Knowledge Extraction")
-      end
-
-      it "includes distillation prompt when source is 'resume'" do
-        inj = described_class.new(manager, source: "resume")
-        context = inj.generate_context
-        expect(context).to include("Pending Knowledge Extraction")
-      end
-
-      it "includes distillation prompt when source is 'clear'" do
-        inj = described_class.new(manager, source: "clear")
-        context = inj.generate_context
-        expect(context).to include("Pending Knowledge Extraction")
-      end
-
-      it "skips distillation prompt when source is 'compact'" do
-        inj = described_class.new(manager, source: "compact")
-        context = inj.generate_context
-        expect(context).to be_nil
-      end
-
-      it "skips distillation prompt for unknown non-fresh sources" do
-        inj = described_class.new(manager, source: "other")
-        context = inj.generate_context
-        expect(context).to be_nil
-      end
-    end
-
     context "with decision facts" do
       before do
         create_fact_with_content(
@@ -161,18 +104,40 @@ RSpec.describe ClaudeMemory::Hook::ContextInjector do
 
     context "with architecture facts" do
       before do
-        create_fact_with_content(
-          manager.project_store,
-          "uses_framework",
-          "Rails 7 with Hotwire",
-          "uses framework implements architecture Rails 7 with Hotwire"
-        )
+        create_fact_with_content(manager.project_store, "architecture", "Recall is a facade over two engines", "x")
       end
 
       it "includes architecture in context" do
+        expect(injector.generate_context).to include("## Architecture\n- test-repo.architecture = Recall is a facade")
+      end
+    end
+
+    context "with stack facts" do
+      it "does NOT inject them, even when their transcript mentions decisions" do
+        create_fact_with_content(manager.project_store, "uses_framework", "rails",
+          "decision constraint rule convention style uses framework architecture")
+
+        expect(injector.generate_context).to be_nil
+      end
+    end
+
+    context "with more facts than a section holds" do
+      it "injects the newest, whether or not they match any keyword" do
+        7.times { |i| create_fact_with_content(manager.project_store, "decision", "choice #{i}", "text #{i}") }
+
         context = injector.generate_context
-        expect(context).to include("Architecture")
-        expect(context).to include("Rails 7")
+        expect(context.scan(/choice \d/)).to eq(["choice 6", "choice 5", "choice 4", "choice 3", "choice 2"])
+      end
+    end
+
+    context "with an undistilled transcript" do
+      it "does NOT ask Claude to extract facts from it" do
+        text = "a" * 300
+        manager.project_store.upsert_content_item(
+          source: "test", text_hash: Digest::SHA256.hexdigest(text), byte_len: 300, raw_text: text
+        )
+
+        expect(described_class.new(manager, source: "startup").generate_context).to be_nil
       end
     end
 
@@ -202,88 +167,14 @@ RSpec.describe ClaudeMemory::Hook::ContextInjector do
       end
     end
 
-    context "staleness annotation for single-value facts" do
-      let(:old_date) { "2024-06-01T00:00:00Z" }
+    context "with a fact awaiting ratification" do
+      it "marks it for confirmation" do
+        id = create_fact_with_content(manager.project_store, "convention", "Use 2-space indentation", "x")
+        manager.project_store.facts.where(id: id)
+          .update(status: "expiring", expiring_since: Time.now.utc.iso8601)
 
-      it "marks an old, never-confirmed single-value fact as stale" do
-        create_fact_with_content(
-          manager.project_store,
-          "deployment_platform",
-          "Heroku",
-          "uses architecture deployment platform Heroku push buildpack",
-          valid_from: old_date
-        )
-        context = injector.generate_context
-        expect(context).to include("Heroku")
-        expect(context).to include("stale")
-        expect(context).to include("verify before relying")
+        expect(injector.generate_context).to match(/2-space indentation  .*needs review/)
       end
-
-      it "does not mark a fresh single-value fact" do
-        create_fact_with_content(
-          manager.project_store,
-          "deployment_platform",
-          "Fly.io",
-          "uses architecture deployment platform Fly.io flyctl"
-          # no valid_from → created_at defaults to now → not stale
-        )
-        context = injector.generate_context
-        expect(context).to include("Fly.io")
-        expect(context).not_to include("stale")
-      end
-
-      it "does not mark an old multi-value fact (convention)" do
-        create_fact_with_content(
-          manager.project_store,
-          "convention",
-          "Use 2-space indentation",
-          "convention style format Use 2-space indentation",
-          valid_from: old_date
-        )
-        context = injector.generate_context
-        expect(context).to include("2-space indentation")
-        expect(context).not_to include("stale")
-      end
-    end
-  end
-
-  describe "auto-memory mirror integration" do
-    let(:auto_memory_dir) { File.join(tmpdir, "auto_memory") }
-    let(:state_file) { File.join(tmpdir, ".claude", "auto_memory_mirror.json") }
-    let(:mirror) do
-      ClaudeMemory::Hook::AutoMemoryMirror.new(
-        auto_memory_dir: auto_memory_dir,
-        state_file: state_file
-      )
-    end
-
-    before do
-      FileUtils.mkdir_p(auto_memory_dir)
-      File.write(File.join(auto_memory_dir, "gotcha_example.md"), "# Gotcha\nHigh-signal rule to mirror")
-    end
-
-    it "emits a mirror section on fresh sessions when new entries exist" do
-      inj = described_class.new(manager, source: "startup", auto_memory_mirror: mirror)
-      context = inj.generate_context
-      expect(context).to include("Auto-Memory Mirror Candidates")
-      expect(context).to include("gotcha_example.md")
-      expect(context).to include("High-signal rule to mirror")
-    end
-
-    it "does not re-emit the same entry on the next session" do
-      described_class.new(manager, source: "startup", auto_memory_mirror: mirror).generate_context
-
-      fresh_mirror = ClaudeMemory::Hook::AutoMemoryMirror.new(
-        auto_memory_dir: auto_memory_dir,
-        state_file: state_file
-      )
-      context = described_class.new(manager, source: "startup", auto_memory_mirror: fresh_mirror).generate_context
-      expect(context.to_s).not_to include("Auto-Memory Mirror Candidates")
-    end
-
-    it "skips the mirror section on non-fresh sources" do
-      inj = described_class.new(manager, source: "compact", auto_memory_mirror: mirror)
-      expect(inj.generate_context).to be_nil
     end
   end
 

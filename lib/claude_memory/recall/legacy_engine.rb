@@ -19,7 +19,7 @@ module ClaudeMemory
         content_ids = @fts.search(effective_query, limit: limit * 3)
         return [] if content_ids.empty?
 
-        provenance_by_content = @store.provenance
+        provenance_by_content = @store.recallable_provenance
           .select(:fact_id, :content_item_id)
           .where(content_item_id: content_ids)
           .all
