@@ -19,11 +19,12 @@ questions the developer already answered, not a bigger database.
 
 ## MISSION (what we're here to do)
 
-A Ruby gem that gives Claude Code long-term memory with no API keys and no
-configuration: hooks ingest transcripts, facts are distilled with provenance,
-contradictions get resolved, and a curated snapshot is published back into the
-session. It exists so a developer's stack, conventions, and decisions survive
-the end of a conversation without anyone maintaining a notes file by hand.
+A Ruby gem that gives Claude Code a long-term memory it can trust, with no API
+keys and no configuration. Hooks record the conversation, facts are written by
+Claude or the developer and keep their evidence, contradictions get resolved, and
+a small curated selection is published back into the session. It exists so a
+developer's conventions and decisions survive the end of a conversation without
+anyone maintaining a notes file by hand.
 
 ## CONSTITUTION (what rules we must obey)
 
@@ -60,7 +61,8 @@ Anti-goals, which are constraints wearing a different hat:
   lives on the user's disk.
 - Not a general RAG framework. It remembers a developer's working context; it
   does not index arbitrary corpora.
-- Not a chat log. Raw transcripts are input, never the stored product.
+- Not a full transcript archive. The conversation is kept as evidence and stays
+  searchable; tool output and harness records are not.
 - No autonomous forgetting without a surface. Decay and expiry always leave a
   ratification path the user can see (the #14 lifecycle work sets the pattern).
 - No speculative abstraction. Two concrete uses before one abstraction, and no
@@ -73,27 +75,27 @@ two disagree, this file wins on scope and that file wins on sequence.
 
 The direction, in order:
 
-1. Truth maintenance is the product. Provenance, supersession, contested
-   claims, and the corroboration gate between observations and facts are where
-   depth wins. A memory that confidently repeats something false is worse than
-   none.
-2. The two-layer model (semantic facts plus episodic observations, 0.13+) is
-   the bet worth maturing. Observations should stay cheap and noise-tolerant;
-   facts should stay rare and earned.
-3. Head toward 1.0.0. `docs/api_stability.md` is the contract; the punchlist is
-   the path. Work that shrinks the punchlist beats work that adds surface.
-4. Local first, SQLite first. Everything works offline on a laptop with the
+1. Build on the notes Claude already writes. Claude Code has its own memory, and
+   a competing store adds little. claude_memory imports those notes and adds what
+   that memory does not document: a searchable history, evidence for each fact,
+   contradiction checks, and expiry.
+2. Keep the conversation. What the user and Claude said is the source of truth
+   and stays on disk indefinitely. Tool output expires. Every derived fact points
+   back to the history behind it.
+3. Truth maintenance is the product. Facts come from a model or a person, never
+   from pattern matching over transcripts. A memory that confidently repeats
+   something false is worse than none.
+4. Inject little. Context costs tokens and can make answers worse, so anything
+   injected at session start has to earn its place in the replay evaluation.
+5. Evidence over vibes. The baseline is Claude Code's own memory plus
+   `CLAUDE.md`, measured on real sessions. 1.0.0 ships only if claude_memory
+   beats it. If it does not, the project narrows to history search and auditing.
+6. Local first, SQLite first. Everything works offline on a laptop with the
    bundled tfidf path. Vector embeddings are an upgrade, never a requirement.
-5. Evidence over vibes. Recall quality claims come from the eval and soak
-   harnesses (`docs/evals.md`, `docs/soak/`), not from a demo that happened to
-   work once.
 
-Where things stand after 0.13.2: the fact lifecycle from #14 (expiring state,
-ratification via CLI, MCP, and dashboard) and the fixes from #18 and #19 (the
-sweep's prune, the extralite 2.15 hole, the spurious SessionStart error, and
-worktrees sharing one database) are merged and ship in the next release. The two
-design issues, #13 (provenance and authority, contested claims kept and surfaced)
-and #15 (relation edges beyond supersedes), wait on the maintainer's direction.
+Paused until the replay evaluation reports: relation edges (#15), new work on the
+observation layer, and new dashboard or telemetry features. Provenance and
+authority (#13) follows the evaluation.
 
 ## AGENTS (how agents work here)
 
@@ -120,7 +122,7 @@ starts at L0 or L1 and moves only by maintainer approval.
 **Why:** because every Claude Code session starts from zero, and the cost of
 that is paid in re-explained stacks, re-argued decisions, and file paths
 guessed wrong. The context is all in the transcripts already. Someone has to
-distill it and keep it honest.
+keep it searchable and keep it honest.
 
 **Territory:** claude_memory owns the memory databases (global and
 per-project), the hooks that feed them, the distiller and resolver that turn

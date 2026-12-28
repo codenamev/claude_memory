@@ -15,6 +15,45 @@ marketing.* Today the dashboard tells that story in pieces but not as a
 headline. Each item below closes a specific gap that prevents that headline
 from existing.
 
+## Current plan (2026-12-28)
+
+This section supersedes the milestones below, which are kept as history.
+
+**Why it changed.** A survey of the maintainer's own databases found the pipeline
+failing end to end:
+
+- About 17% of active stack facts matched the repository they described (22 of
+  130, checked against root manifests and file types).
+- 2% of facts injected at session start (78 of 3,653) were decisions,
+  conventions, or architecture.
+- Claude acted on the extraction prompt in 0 of 78 sessions that showed it.
+- The benchmarks score retrieval over handwritten facts, so none of this showed.
+
+Published work points the same way, with limits: none of it tests Claude Code's
+own memory. Verbatim retrieval beat extracted facts 67% to 45% on LongMemEval-S
+([arXiv 2601.00821](https://arxiv.org/abs/2601.00821), chat data). On real coding
+tasks, four memory systems failed to beat no memory in 11 of 12 pairings
+([arXiv 2609.23570](https://arxiv.org/abs/2609.23570)).
+
+| Step | Work | Done when |
+|---|---|---|
+| 0.14.1 | Stop regex extraction, inject by predicate, keep conversation text | Sessions receive no guessed facts |
+| Replay evaluation | Questions from real sessions, answered with no memory, with `CLAUDE.md` plus Claude Code's own memory, and with claude_memory | All three are scored on the same questions |
+| 0.15.0 | Import Claude Code's own notes automatically; search the conversation history | It beats 0.14.1 on the replay evaluation |
+| 0.16.0 | Trust features: evidence links, contradiction checks, provenance and authority (#13) | Each one improves the evaluation or is dropped |
+| 1.0.0 | Stable release | claude_memory beats the `CLAUDE.md` plus own-memory baseline |
+
+If the last condition fails, the project narrows to history search and auditing.
+
+**Dropped:** #101 and #103 in `improvements.md`, which refine a prompt Claude does
+not act on. **Paused:** #15, the observation layer, and new dashboard or telemetry
+work.
+
+**Reopened:** the 0/10 result in #4 was put down to the harness. Injection by text
+search may also have caused it, so rerun it in the replay evaluation.
+
+---
+
 ## What 1.0 commits to
 
 Not "feature complete" — semver commitment. Once we ship 1.0:
