@@ -389,10 +389,10 @@ The single most important question for adoption is whether dynamic retrieval bea
 | Benchmark | Metric | Score |
 |-----------|--------|-------|
 | **Truth Maintenance** | Accuracy (100 cases) | **100%** |
-| **FTS5 Retrieval** | Recall@5 (40 easy queries) | **97.5%** |
-| **Semantic Retrieval** | Recall@5 (85 queries aggregate) | **78.6%** |
-| **Semantic Retrieval** | Recall@5 (40 medium queries) | **69.6%** |
-| **Hybrid Retrieval** | Recall@5 (100 queries aggregate) | **72.7%** |
+| **FTS5 Retrieval** | Recall@5 (40 easy queries) | **95.0%** |
+| **Semantic Retrieval** | Recall@5 (85 queries aggregate) | **79.1%** |
+| **Semantic Retrieval** | Recall@5 (40 medium queries) | **71.9%** |
+| **Hybrid Retrieval** | Recall@5 (100 queries aggregate) | **76.1%** |
 | **Hybrid Retrieval** | Recall@10 (20 hard queries) | **62.8%** |
 | **Scope Ranking** | Queries returning expected facts | **5/5** |
 | **Negative-Fact Harm (prototype)** | 0.11 baseline (3 scenarios, real Claude) | **0/3** |
