@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-29
+
+Completes the 0.14.1 cleanup for the global database. No schema changes.
+
+### Fixed
+
+- **The automatic sweep covers the global database.** Hooks only swept the project database, so nothing in the global one was ever flagged, retired, or pruned. `claude-memory hook sweep --db PATH` still sweeps only that database.
+
 ## [0.14.1] - 2026-12-28
 
 Theme: **Sessions get your real decisions, and keep them.** Upgrade from 0.14.0 promptly: its expiry rule would hide most long-lived facts. No schema changes.
@@ -19,7 +27,6 @@ Theme: **Sessions get your real decisions, and keep them.** Upgrade from 0.14.0 
 - **Recall no longer returns rejected or expired facts.** Search ignored a fact's status, so a fact you had rejected could still come back, and could push a real one out of the results.
 - **SessionStart injects your decisions and conventions instead of guesses.** Sections were filled by text search, so "Decisions" listed facts such as `uses_framework = rails` that merely shared a transcript with the word. Across 492 recorded sessions, 2% of injected facts were decisions, conventions, or architecture. Sections are now selected by predicate, newest first, and stack facts are left out.
 - **Ingest no longer turns technology names into facts.** The regex extractor recorded any database, framework, language, or platform it found in a transcript, most often in tool output. Ingest now only records the transcript. Facts come from Claude (`memory.store_extraction`, `/distill-transcripts`) or from `claude-memory import-auto-memory`.
-- **The automatic sweep covers the global database.** Hooks only swept the project database, so nothing in the global one was ever flagged, retired, or pruned. `claude-memory hook sweep --db PATH` still sweeps only that database.
 
 ### Changed
 
