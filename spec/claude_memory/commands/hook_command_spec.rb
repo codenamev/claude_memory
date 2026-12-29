@@ -114,6 +114,14 @@ RSpec.describe ClaudeMemory::Commands::HookCommand do
         expect(exit_code).to eq(ClaudeMemory::Hook::ExitCodes::SUCCESS)
       end
 
+      it "does NOT touch the global database when --db is given" do
+        stdin.string = "{}"
+        expect(ClaudeMemory::Hook::Handler).to receive(:new)
+          .with(anything, global_db_path: nil).and_call_original
+
+        command.call(["sweep", "--db", db_path])
+      end
+
       it "returns ERROR (2) for invalid JSON payload" do
         stdin.string = "not json"
 

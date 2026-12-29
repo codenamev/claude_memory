@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-29
+
+Completes the 0.14.1 cleanup for the global database. No schema changes.
+
+### Fixed
+
+- **The automatic sweep covers the global database.** Hooks only swept the project database, so nothing in the global one was ever flagged, retired, or pruned. `claude-memory hook sweep --db PATH` still sweeps only that database.
+
 ## [0.14.1] - 2026-12-28
 
 Theme: **Sessions get your real decisions, and keep them.** Upgrade from 0.14.0 promptly: its expiry rule would hide most long-lived facts. No schema changes.
