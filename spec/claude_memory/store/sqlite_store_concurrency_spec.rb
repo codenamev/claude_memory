@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "open3"
 require "tmpdir"
 require "timeout"
 
@@ -37,55 +38,25 @@ RSpec.describe ClaudeMemory::Store::SQLiteStore, "concurrency" do
       )
       setup_store.close
 
-      # Now simulate 3 hook processes trying to connect simultaneously
-      # This is exactly what happens when Claude Code runs stop hooks
-      pipes = 3.times.map { IO.pipe }
-      pids = []
-
-      3.times do |i|
-        _, writer = pipes[i]
-
-        pids << fork do
-          # Close all readers in child
-          pipes.each { |r, _w| r.close }
-          # Close other writers
-          pipes.each_with_index { |(_r, w), j| w.close if j != i }
-
-          begin
-            # This is what HookCommand does - creates new SQLiteStore
-            hook_store = described_class.new(db_path)
-
-            # Perform a write operation (what ingest hook does)
-            # Using transaction_with_retry to handle concurrent access
-            hook_store.transaction_with_retry do
-              hook_store.upsert_content_item(
-                source: "hook_#{i}",
-                session_id: "test-session",
-                text_hash: "hash_#{i}_#{Time.now.to_f}",
-                byte_len: 100,
-                raw_text: "content from hook #{i}"
-              )
-            end
-
-            count = hook_store.content_items.count
-            hook_store.close
-            writer.puts "success:#{count}"
-          rescue Sequel::DatabaseConnectionError, Sequel::DatabaseError, Extralite::Error => e
-            writer.puts "error:#{e.class}:#{e.message}"
-          ensure
-            writer.close
-          end
+      # Fresh processes, as Claude Code starts hooks. Forking this one instead
+      # shares the native library's state and can deadlock.
+      script = <<~RUBY
+        require "claude_memory"
+        db_path, index = ARGV
+        store = ClaudeMemory::Store::SQLiteStore.new(db_path)
+        store.transaction_with_retry do
+          store.upsert_content_item(source: "hook_\#{index}", session_id: "test-session",
+            text_hash: "hash_\#{index}", byte_len: 100, raw_text: "content from hook \#{index}")
         end
-      end
+        puts "success:\#{store.content_items.count}"
+        store.close
+      RUBY
+      lib = File.expand_path("../../../lib", __dir__)
 
-      # Close writers in parent
-      pipes.each { |_r, w| w.close }
-
-      # Collect results with timeout
-      results = []
-      Timeout.timeout(45) do # busy_timeout is 30s, give some headroom
-        pids.each { |pid| Process.wait(pid) }
-        results = pipes.map { |r, _w| r.read.strip.tap { r.close } }
+      results = Timeout.timeout(45) do # busy_timeout is 30s, give some headroom
+        Array.new(3) do |i|
+          Thread.new { Open3.capture2e(RbConfig.ruby, "-I", lib, "-e", script, db_path, i.to_s).first.strip }
+        end.map(&:value)
       end
 
       # All 3 hook processes should succeed
