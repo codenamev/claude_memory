@@ -75,13 +75,14 @@ two disagree, this file wins on scope and that file wins on sequence.
 
 The direction, in order:
 
-1. Build on the notes Claude already writes. Claude Code has its own memory, and
-   a competing store adds little. claude_memory imports those notes and adds what
-   that memory does not document: a searchable history, evidence for each fact,
-   contradiction checks, and expiry.
-2. Keep the conversation. What the user and Claude said is the source of truth
-   and stays on disk indefinitely. Tool output expires. Every derived fact points
-   back to the history behind it.
+1. Make past conversations searchable. What the user and Claude said is the
+   source of truth and stays on disk indefinitely, while tool output expires. In
+   the replay evaluation this took correct answers from 16 to 37 of 40, and
+   nothing else tested did better. A new install imports the transcripts it finds,
+   so memory works from the first session.
+2. Complement Claude Code's own memory instead of competing with it. Its notes are
+   imported, not duplicated, and every derived fact points back to the
+   conversation behind it.
 3. Truth maintenance is the product. Facts come from a model or a person, never
    from pattern matching over transcripts. A memory that confidently repeats
    something false is worse than none.
@@ -93,9 +94,8 @@ The direction, in order:
 6. Local first, SQLite first. Everything works offline on a laptop with the
    bundled tfidf path. Vector embeddings are an upgrade, never a requirement.
 
-Paused until the replay evaluation reports: relation edges (#15), new work on the
-observation layer, and new dashboard or telemetry features. Provenance and
-authority (#13) follows the evaluation.
+Paused: relation edges (#15), new work on the observation layer, and new dashboard
+or telemetry features. Provenance and authority (#13) follows history search.
 
 ## AGENTS (how agents work here)
 

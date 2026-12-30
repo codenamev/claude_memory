@@ -15,7 +15,7 @@ marketing.* Today the dashboard tells that story in pieces but not as a
 headline. Each item below closes a specific gap that prevents that headline
 from existing.
 
-## Current plan (2026-12-28)
+## Current plan (2026-12-30)
 
 This section supersedes the milestones below, which are kept as history.
 
@@ -35,13 +35,33 @@ own memory. Verbatim retrieval beat extracted facts 67% to 45% on LongMemEval-S
 tasks, four memory systems failed to beat no memory in 11 of 12 pairings
 ([arXiv 2609.23570](https://arxiv.org/abs/2609.23570)).
 
+**What the replay evaluation found.** 40 questions from 20 real sessions, each
+condition added to `CLAUDE.md` and Claude Code's own memory
+([full report](evals/replay_2026-12.md)):
+
+| Added | Correct of 40 |
+|---|---|
+| Nothing | 16 |
+| claude_memory as installed | 17 |
+| claude_memory, backfilled from the same sessions | 27 |
+| Claude Code's raw transcripts | 34 |
+| Conversation history, as text files | 37 |
+
+- As installed, claude_memory adds nothing measurable.
+- History beats backfilled facts. Much of that gap is a search bug: `memory.recall`
+  found the saved answer for 9 of 21 questions, where one index entry per fact
+  finds 20.
+- Raw transcripts do nearly as well, at 2.3 times the tokens. For recent work
+  claude_memory is a convenience. Its real addition is history past the 30 days
+  Claude Code keeps by default.
+
 | Step | Work | Done when |
 |---|---|---|
-| 0.14.1 | Stop regex extraction, inject by predicate, keep conversation text | Sessions receive no guessed facts |
-| Replay evaluation | Questions from real sessions, answered with no memory, with `CLAUDE.md` plus Claude Code's own memory, and with claude_memory | All three are scored on the same questions |
-| 0.15.0 | Import Claude Code's own notes automatically; search the conversation history | It beats 0.14.1 on the replay evaluation |
-| 0.16.0 | Trust features: evidence links, contradiction checks, provenance and authority (#13) | Each one improves the evaluation or is dropped |
-| 1.0.0 | Stable release | claude_memory beats the `CLAUDE.md` plus own-memory baseline |
+| 0.14.1 (done) | Stop regex extraction, inject by predicate, keep conversation text | Sessions receive no guessed facts |
+| 0.14.3 | Search facts one by one instead of by saved batch | `facts` improves when round 2 is rerun |
+| 0.15.0 | Conversation history as text files, a pointer to them at session start, and a backfill of existing transcripts on install | Unprompted, real sessions use it, and it keeps its lead on new questions |
+| 0.16.0 | Import Claude Code's own notes; evidence links, contradiction checks, provenance and authority (#13) | Each one improves the evaluation or is dropped |
+| 1.0.0 | Stable release | It beats the `CLAUDE.md` plus own-memory baseline on questions not used during development |
 
 If the last condition fails, the project narrows to history search and auditing.
 
