@@ -325,10 +325,8 @@ Run before tagging a release; wire into CI on the project's own DB to catch in-c
 6. Project active facts ≥ 5 (sanity floor — catches over-aggressive rejection).
 
 Run via `bundle exec rspec spec/benchmarks/health/ --tag benchmark`. The
-spec is **local-only** — `.claude/memory.sqlite3` is not in git and CI
-checkout doesn't pull LFS objects, so the spec auto-skips on CI when it
-detects the unresolved pointer. Run it locally after `git lfs pull` to
-validate signal contracts before tagging a release.
+spec is **local-only**: `.claude/memory.sqlite3` is never committed, so it skips
+itself on CI. Run it locally before tagging a release.
 
 ---
 
