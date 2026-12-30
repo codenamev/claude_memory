@@ -6,28 +6,37 @@ require "time"
 module Replay
   # Finds past interactive Claude Code sessions and reads their conversation.
   class Sessions
-    Session = Data.define(:id, :path, :project_path, :date, :conversation)
+    Session = Data.define(:id, :raw, :project_path, :date, :conversation)
 
     MIN_USER_TURNS = 5
+    TIMESTAMP = /"timestamp":"([^"]+)"/
     # A session still being written would leak this evaluation into itself.
     SETTLED_SECONDS = 3600
 
-    def initialize(root: File.expand_path("~/.claude/projects"))
+    # @param cutoff [String, nil] ISO 8601 time; later records are ignored, so
+    #   repeated runs see the same conversations
+    def initialize(root: File.expand_path("~/.claude/projects"), cutoff: nil)
       @root = root
+      @cutoff = cutoff
     end
 
     # @return [Array<Session>] newest first
     def all
       Dir[File.join(@root, "*", "*.jsonl")]
-        .select { |path| Time.now - File.mtime(path) > SETTLED_SECONDS }
         .filter_map { |path| load(path) }
+        .select { |session| settled?(session) }
         .sort_by(&:date).reverse
     end
 
     private
 
+    def settled?(session)
+      now = @cutoff ? Time.parse(@cutoff) : Time.now
+      now - Time.parse(session.date) > SETTLED_SECONDS
+    end
+
     def load(path)
-      raw = File.read(path, encoding: "UTF-8").scrub
+      raw = records(path)
       return if raw.include?('"entrypoint":"sdk-cli"')
 
       project_path = raw[/"cwd":"([^"]+)"/, 1]
@@ -36,8 +45,14 @@ module Replay
       conversation = ClaudeMemory::Ingest::ConversationText.extract(raw)
       return if conversation.scan(/^User: /).size < MIN_USER_TURNS
 
-      Session.new(id: File.basename(path, ".jsonl"), path: path, project_path: project_path,
-        date: File.mtime(path).utc.iso8601, conversation: conversation)
+      Session.new(id: File.basename(path, ".jsonl"), raw: raw, project_path: project_path,
+        date: raw.scan(TIMESTAMP).flatten.max, conversation: conversation)
+    end
+
+    def records(path)
+      lines = File.readlines(path, encoding: "UTF-8").map(&:scrub)
+      lines = lines.reject { |line| (time = line[TIMESTAMP, 1]) && time > @cutoff } if @cutoff
+      lines.join
     end
   end
 end

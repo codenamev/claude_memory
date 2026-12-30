@@ -5,10 +5,12 @@
 #
 # Questions are written from real past sessions, then answered under four
 # conditions: no memory, Claude Code's own memory plus CLAUDE.md, that plus
-# claude_memory, and that plus searchable conversation history.
+# claude_memory, and that plus searchable conversation history. Other conditions
+# are described in docs/evals/replay_2026-12.md.
 #
 #   bin/replay-eval generate --sessions 6 --per-session 2
-#   bin/replay-eval run [--limit N] [--arms none,native,memory,history]
+#   bin/replay-eval run [--limit N] [--arms none,native,...]
+#   bin/replay-eval recheck      # look again at answers graded wrong
 #   bin/replay-eval report
 #
 # Session content stays in tmp/replay (gitignored). `report` prints totals only.
@@ -21,12 +23,13 @@ require "optparse"
 require "tmpdir"
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "claude_memory"
-%w[claude sessions questions arms grader].each { |f| require_relative "../spec/benchmarks/replay/#{f}" }
+%w[claude sessions questions backfill arms grader].each { |f| require_relative "../spec/benchmarks/replay/#{f}" }
 
 class ReplayEval
   DATA_DIR = File.expand_path("../tmp/replay", __dir__)
   QUESTIONS = File.join(DATA_DIR, "questions.json")
   RESULTS = File.join(DATA_DIR, "results.jsonl")
+  RECHECKS = File.join(DATA_DIR, "rechecks.json")
   WORKERS = 4
 
   ANSWER_PROMPT = <<~TEXT
@@ -59,17 +62,41 @@ class ReplayEval
   def run
     questions = JSON.parse(File.read(QUESTIONS)).first(@options[:limit])
     done = results.map { |r| [r["id"], r["arm"]] }
-    sessions = Replay::Sessions.new.all.group_by(&:project_path)
+    pool = frozen_pool
+    sessions = pool.group_by(&:project_path)
+    backfill = Replay::Backfill.new(cache_dir: File.join(DATA_DIR, "facts"), model: @options[:model])
     questions.group_by { |q| q["project"] }.each do |project, group|
-      jobs = group.product(@options[:arms]).reject { |q, arm| done.include?([q["id"], arm]) }
+      jobs = jobs_for(group).reject { |q, arm| done.include?([q["id"], arm]) }
       next if jobs.empty?
 
       Dir.mktmpdir("replay") do |root|
-        arms = Replay::Arms.new(project, root: root, sessions: sessions.fetch(project, [])).prepare
+        arms = Replay::Arms.new(project, root: root, sessions: sessions.fetch(project, []), pool: pool, backfill: backfill)
+        arms.prepare(jobs.map(&:last).uniq)
+        jobs.each { |question, arm| arms.hold_out(question) if arm == "holdout" }
         in_parallel(jobs.shuffle) { |question, arm| record(question, arm, arms) }
       end
     end
+    puts "Backfill extraction cost $#{backfill.cost.round(2)}" if backfill.cost.positive?
     report
+  end
+
+  # Second look at every answer graded wrong, without saying which condition
+  # it came from.
+  def recheck
+    questions = JSON.parse(File.read(QUESTIONS)).to_h { |q| [q["id"], q] }
+    wrong = results.select { |r| r["verdict"] == "wrong" }.shuffle
+    cost = 0.0
+    checked = Dir.mktmpdir do |dir|
+      frozen_pool.each { |s| File.write(File.join(dir, "#{s.date[0, 10]}-#{s.id[0, 8]}.txt"), s.conversation) }
+      grader = Replay::Grader.new(model: @options[:judge], dir: dir)
+      in_parallel(wrong) do |row|
+        reply = grader.recheck(questions.fetch(row["id"]), row["answer"])
+        LOCK.synchronize { cost += reply.cost }
+        {id: row["id"], arm: row["arm"], error: reply.error}.merge(reply.structured || {})
+      end
+    end
+    File.write(RECHECKS, JSON.pretty_generate(checked))
+    puts "#{checked.count { |c| c["superseded"] }} of #{checked.size} wrong answers reflect a later change, $#{cost.round(2)}"
   end
 
   def report
@@ -91,6 +118,18 @@ class ReplayEval
     File.exist?(RESULTS) ? File.readlines(RESULTS).map { |line| JSON.parse(line) } : []
   end
 
+  # Conversations as they stood when the questions were written.
+  def frozen_pool
+    Replay::Sessions.new(cutoff: File.mtime(QUESTIONS).utc.iso8601).all
+  end
+
+  # "holdout" needs only one question per session.
+  def jobs_for(questions)
+    questions.product(@options[:arms]).reject do |question, arm|
+      arm == "holdout" && questions.find { |q| q["session"] == question["session"] } != question
+    end
+  end
+
   # Spreads the sample across projects instead of taking one project's newest.
   def pick_sessions(all)
     queues = all.group_by(&:project_path).values
@@ -101,7 +140,7 @@ class ReplayEval
 
   def record(question, arm, arms)
     prompt = format(ANSWER_PROMPT, question["question"])
-    reply = Replay::Claude.ask(prompt, model: @options[:model], dir: arms.dir(arm), args: arms.args(arm))
+    reply = Replay::Claude.ask(prompt, model: @options[:model], dir: arms.dir(arm), args: arms.args(arm, question))
     grade = Dir.mktmpdir { |dir| Replay::Grader.new(model: @options[:judge], dir: dir).grade(question, reply.text) } unless reply.error
     row = {id: question["id"], arm: arm, answer: reply.text, error: reply.error || grade&.error,
            verdict: grade&.structured&.fetch("verdict", nil) || "error", reason: grade&.structured&.fetch("reason", nil),
@@ -123,7 +162,7 @@ class ReplayEval
   end
 end
 
-options = {sessions: 6, per_session: 2, limit: 1_000, arms: Replay::Arms::NAMES, model: "claude-sonnet-5-6", judge: "claude-opus-5-6"}
+options = {sessions: 6, per_session: 2, limit: 1_000, arms: %w[none native memory history], model: "claude-sonnet-5-6", judge: "claude-opus-5-6"}
 command = ARGV.shift
 OptionParser.new do |o|
   o.on("--sessions N", Integer) { |v| options[:sessions] = v }
@@ -133,5 +172,5 @@ OptionParser.new do |o|
   o.on("--model MODEL") { |v| options[:model] = v }
   o.on("--judge MODEL") { |v| options[:judge] = v }
 end.parse!
-abort "Usage: bin/replay-eval generate|run|report" unless %w[generate run report].include?(command)
+abort "Usage: bin/replay-eval generate|run|recheck|report" unless %w[generate run recheck report].include?(command)
 ReplayEval.new(options).public_send(command)
