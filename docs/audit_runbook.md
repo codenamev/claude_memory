@@ -74,17 +74,9 @@ Exit code is `0` when `ok: true`, `1` otherwise. `--no-exit` always returns `0`.
 2. `claude-memory reject <fact_id>` on the others.
 3. Re-audit to confirm; if it keeps recurring, look at C010 (churn) and find the contamination source.
 
-### C003 — Distillation backlog
+### C003 — retired
 
-**Severity:** warn (≥ 25) or error (≥ 100)
-
-**Triggered when:** content items are not present in `ingestion_metrics`, indicating they haven't been deep-distilled (Layer 2/3).
-
-**Why it matters:** Backlog grows when SessionStart distillation prompts don't get acknowledged via `memory.mark_distilled`. The same transcript text keeps getting re-extracted across sessions, multiplying hallucination opportunities.
-
-**Remediation:**
-- **Triage path (preserves signal):** `/distill-transcripts --limit 10` repeatedly until cleared. Slow, but extracts genuine facts.
-- **Bulk-clear path (accepts backlog is noise):** `claude-memory sweep --mark-all-distilled`. Use when the backlog is old transcripts unlikely to add value.
+The distillation-backlog check was removed in 0.14.1. Transcripts are no longer expected to be distilled, so an undistilled one is not a problem.
 
 ### C004 — `memory.decisions` predicate leak
 
@@ -155,7 +147,7 @@ Exit code is `0` when `ok: true`, `1` otherwise. `--no-exit` always returns `0`.
 
 **Triggered when:** `~/.claude/projects/<slug>/memory/*.md` contains more files than the project DB has `content_items` with `source='auto_memory_import'`.
 
-**Why it matters:** Claude Code's auto-memory markdown files are durable user-curated knowledge. Until imported, they only surface transiently via `AutoMemoryMirror` at SessionStart — they're invisible to `memory.recall` and to the shortcut tools.
+**Why it matters:** Claude Code's auto-memory markdown files are durable user-curated knowledge. Until imported, they are not searchable through memory — they're invisible to `memory.recall` and to the shortcut tools.
 
 **Remediation:**
 - Preview: `claude-memory import-auto-memory --dry-run`.

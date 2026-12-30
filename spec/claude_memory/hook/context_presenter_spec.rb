@@ -41,28 +41,4 @@ RSpec.describe ClaudeMemory::Hook::ContextPresenter do
       expect(out).to include("[obs #7 ×3] use SQLite")
     end
   end
-
-  describe ".distillation_prompt" do
-    it "renders content items with relative time and truncated text" do
-      out = described_class.distillation_prompt([{id: 42, occurred_at: nil, raw_text: "hello world"}])
-      expect(out).to include("## Pending Knowledge Extraction")
-      expect(out).to include("### Content Item 42")
-      expect(out).to include("hello world")
-    end
-  end
-
-  describe ".observation_capture_prompt" do
-    it "is a standalone episodic-capture ask" do
-      expect(described_class.observation_capture_prompt).to include("## Log What Happened")
-    end
-  end
-
-  describe ".auto_memory_mirror" do
-    it "renders candidate name and content" do
-      out = described_class.auto_memory_mirror([{name: "gotcha_x", content: "watch out"}])
-      expect(out).to include("## Auto-Memory Mirror Candidates")
-      expect(out).to include("### gotcha_x")
-      expect(out).to include("watch out")
-    end
-  end
 end

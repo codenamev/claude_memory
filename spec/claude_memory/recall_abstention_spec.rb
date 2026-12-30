@@ -91,4 +91,37 @@ RSpec.describe "Recall abstention: superseded facts" do
       expect(v1_status("deploys with capistrano")).not_to eq("active")
     end
   end
+
+  describe "withdrawn and flagged facts" do
+    def set_status(object, status) = store.facts.where(object_literal: object).update(status: status)
+
+    %w[rejected expired].each do |status|
+      it "never returns a fact that was #{status}" do
+        remember("capistrano")
+        set_status("capistrano", status)
+
+        expect(objects_for("deploys")).to be_empty
+        expect(recall.query_semantic("deploys", mode: :both)).to be_empty
+        expect(recall.query_index("deploys")).to be_empty
+        expect(ClaudeMemory::Recall.new(store).query("deploys")).to be_empty
+      end
+    end
+
+    it "does not let withdrawn facts use up the result limit" do
+      remember("capistrano")
+      set_status("capistrano", "rejected")
+      remember("kamal")
+
+      expect(recall.query("deploys", limit: 1).map { |r| r.dig(:fact, :object_literal) }).to eq(["kamal"])
+    end
+
+    it "still returns a fact flagged for review, and lets a new value replace it" do
+      remember("capistrano")
+      set_status("capistrano", "expiring")
+      expect(objects_for("deploys")).to eq(["capistrano"])
+
+      remember("kamal", supersedes: true)
+      expect(v1_status("deploys with capistrano")).to eq("superseded")
+    end
+  end
 end

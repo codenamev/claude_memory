@@ -170,7 +170,7 @@ Facts answer **"what is true"** (your stack, conventions, decisions). Observatio
 **Why it's a leap forward:** the distiller used to commit a fact the first time it saw a claim — so a database mentioned once in a comparison could harden into a false `uses_database`. The observation layer makes repeated sighting the gate: an observation becomes a fact only after it recurs. That's an **anti-hallucination defense built into the memory model**, not a cleanup afterthought.
 
 **How it runs (no extra API cost):**
-- **Observer** — a regex Layer-1 pass plus Claude-as-observer in the SessionStart context hook emit observations as sessions happen.
+- **Observer** — Claude records observations with `memory.store_extraction` as sessions happen.
 - **Reflector** — deterministic dedup + TTL-expiry runs on `PreCompact`/`SessionEnd`; semantic consolidation rides the next turn's context hook (Claude-as-reflector). Superseded observations are *tombstoned*, never deleted, preserving provenance.
 - **Promotion bridge** — corroborated observations graduate to facts on the corroboration gate.
 

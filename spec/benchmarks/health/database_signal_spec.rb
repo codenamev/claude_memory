@@ -107,16 +107,6 @@ RSpec.describe "memory database signal health", :benchmark do
     end
   end
 
-  describe "distillation backlog" do
-    it "has fewer than 100 undistilled content items (hard fail threshold)" do
-      distilled_ids = project_store.ingestion_metrics.select(:content_item_id).distinct
-      pending = project_store.content_items.exclude(id: distilled_ids).count
-
-      expect(pending).to be < 100,
-        "distillation backlog is #{pending}; re-ingestion is re-extracting the same content"
-    end
-  end
-
   describe "active fact count sanity" do
     it "has more than 5 active project facts (sanity floor)" do
       # A radically empty DB suggests an over-aggressive bulk reject or a

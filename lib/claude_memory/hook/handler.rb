@@ -7,9 +7,11 @@ module ClaudeMemory
 
       DEFAULT_SWEEP_BUDGET = 5
 
-      def initialize(store, env: ENV, manager: nil)
+      # @param global_db_path [String, nil] also swept by #sweep when it exists
+      def initialize(store, env: ENV, manager: nil, global_db_path: nil)
         @store = store
         @manager = manager
+        @global_db_path = global_db_path
         @config = Configuration.new(env)
         @env = env
       end
@@ -32,12 +34,6 @@ module ClaudeMemory
           project_path: project_path
         )
 
-        if result[:status] == :ingested && result[:content_id]
-          DistillationRunner.new(@store).distill_item(
-            result[:content_id], project_path: project_path
-          )
-        end
-
         log_activity("hook_ingest",
           status: (result[:status] == :ingested) ? "success" : "skipped",
           session_id: session_id, t0: t0,
@@ -58,6 +54,7 @@ module ClaudeMemory
         sweeper = Sweep::Sweeper.new(@store)
         stats = sweeper.run!(budget_seconds: budget)
         stats[:recall_timestamps_refreshed] = refresh_recall_timestamps
+        sweep_global(budget)
 
         log_activity("hook_sweep", status: "success", t0: t0,
           details: {elapsed_seconds: stats[:elapsed_seconds],
@@ -69,6 +66,19 @@ module ClaudeMemory
       # Sweep-derived staleness data. Skips silently if the sweep was given a
       # store-only handler (no manager); the cross-DB refresher requires the
       # manager because project events can touch global facts and vice versa.
+      # Every session sweeps the global database, so one that finds it busy can
+      # leave the work to the next.
+      def sweep_global(budget)
+        return unless @global_db_path && File.exist?(@global_db_path)
+
+        store = Store::SQLiteStore.new(@global_db_path)
+        Sweep::Sweeper.new(store).run!(budget_seconds: budget)
+      rescue Sequel::DatabaseError, Extralite::Error => e
+        ClaudeMemory.logger.debug("global sweep skipped: #{e.message}")
+      ensure
+        store&.close
+      end
+
       def refresh_recall_timestamps
         return {project: 0, global: 0} unless @manager
         Sweep::RecallTimestampRefresher.new(@manager).refresh!

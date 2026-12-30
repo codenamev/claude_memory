@@ -139,7 +139,7 @@ end
 
 #### Observe & Reflect (`observe/`)
 - The **episodic** "what happened" layer, complementing the semantic fact store
-- **Observer**: `NullDistiller` emits high-precision Layer-1 observations (regex); Claude-as-observer enriches them via the SessionStart context hook (Layer-2, no extra API cost)
+- **Observer**: Claude records observations with `memory.store_extraction` (no extra API cost)
 - **Reflector** (`Observe::Reflector`): deterministic dedup + TTL-expiry of info-level observations runs on `PreCompact`/`SessionEnd`; semantic consolidation (Claude-as-reflector) rides the next turn's context hook
 - **Append-only/tombstoning**: superseded observations are linked via `consolidated_into`, never deleted — preserving provenance
 - **Promotion bridge**: observations are promoted to facts only after corroboration (≥2 sightings) — an anti-hallucination gate
@@ -147,7 +147,7 @@ end
 
 #### Distill (`distill/`)
 - Extracts facts and entities from transcripts
-- Pluggable design (currently NullDistiller stub)
+- Pluggable design. `NullDistiller` (regex) is a benchmark baseline and has not run on ingest since 0.14.1
 - Detects scope hints (global vs. project)
 
 #### Ingest (`ingest/`)

@@ -166,51 +166,6 @@ RSpec.describe "Undistilled MCP tools" do
     end
   end
 
-  describe "ContextInjector distillation prompt" do
-    let(:injector) { ClaudeMemory::Hook::ContextInjector.new(manager) }
-
-    it "includes distillation prompt when undistilled items exist" do
-      create_content_item(manager.project_store, "M" * 300)
-
-      context = injector.generate_context
-
-      expect(context).to include("Pending Knowledge Extraction")
-      expect(context).to include("memory.store_extraction")
-      expect(context).to include("memory.mark_distilled")
-      expect(context).to include("Content Item")
-    end
-
-    it "omits distillation prompt when all items are distilled" do
-      id = create_content_item(manager.project_store, "N" * 300)
-      manager.project_store.record_ingestion_metrics(
-        content_item_id: id,
-        input_tokens: 0,
-        output_tokens: 0,
-        facts_extracted: 1
-      )
-
-      context = injector.generate_context
-
-      # Context may be nil if no facts exist either
-      if context
-        expect(context).not_to include("Pending Knowledge Extraction")
-      end
-    end
-
-    it "truncates raw text to 1500 chars per item" do
-      create_content_item(manager.project_store, "O" * 3000)
-
-      context = injector.generate_context
-
-      # Find the content item section and verify truncation
-      expect(context).to include("...")
-      # The raw text portion should not exceed 1500 + "..." length
-      lines = context.split("\n")
-      content_line = lines.find { |l| l.start_with?("O") }
-      expect(content_line.length).to be <= 1503 if content_line
-    end
-  end
-
   describe "tool definitions" do
     it "includes memory.undistilled" do
       defs = tools.definitions

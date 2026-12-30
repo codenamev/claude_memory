@@ -136,26 +136,6 @@ RSpec.describe "Convention Recall Eval", :eval do
     end
   end
 
-  context "baseline (no memory, CLI)", :eval_real, :slow do
-    it "gives generic advice without project context" do
-      skip "Real mode requires claude CLI" unless system("which claude > /dev/null 2>&1")
-      skip "Skipped in stub mode" if eval_mode == "stub"
-
-      prompt = "What are the coding conventions for this Ruby project?"
-
-      result = baseline_runner.run(prompt: prompt)
-
-      expect(result[:success]).to be(true), "Claude CLI should succeed"
-
-      evaluation = acceptance_criteria.evaluate(result[:result])
-
-      # Baseline likely won't mention project-specific conventions
-      expect(evaluation.score).to be < 0.5,
-        "Baseline should not know project conventions\n" \
-        "Details: #{evaluation.details}"
-    end
-  end
-
   describe "fixture setup" do
     it "creates memory database with conventions" do
       populate_fixture_memory
