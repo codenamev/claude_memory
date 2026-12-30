@@ -24,6 +24,8 @@ module ClaudeMemory
           Checks::FtsRankCheck.new(manager.project_db_path, "project"),
           Checks::NovelPredicateCheck.new(manager.global_db_path, "global"),
           Checks::NovelPredicateCheck.new(manager.project_db_path, "project"),
+          Checks::PrivacyCheck.new(manager.global_db_path, "global"),
+          Checks::PrivacyCheck.new(manager.project_db_path, "project"),
           Checks::VecCheck.new,
           Checks::EmbeddingsCheck.new,
           Checks::SnapshotCheck.new,

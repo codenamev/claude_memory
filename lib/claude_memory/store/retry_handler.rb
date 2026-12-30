@@ -44,7 +44,9 @@ module ClaudeMemory
             connect_sqls: [
               "PRAGMA busy_timeout = 1000",
               "PRAGMA journal_mode = WAL",
-              "PRAGMA synchronous = NORMAL"
+              "PRAGMA synchronous = NORMAL",
+              # Overwrite deleted text instead of leaving it in free pages.
+              "PRAGMA secure_delete = ON"
             ]
           )
         rescue Sequel::DatabaseConnectionError, Extralite::Error => e

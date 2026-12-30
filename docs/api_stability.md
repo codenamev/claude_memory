@@ -47,7 +47,7 @@ When ambiguous, default is **internal** — easier to promote later than demote.
 
 ## 2. Public CLI surface
 
-All commands listed in `Commands::Registry::COMMANDS` are reachable via `claude-memory <subcommand>`. The full registered set (40 commands) is canonically stored in `lib/claude_memory/commands/registry.rb`. Stability:
+All commands listed in `Commands::Registry::COMMANDS` are reachable via `claude-memory <subcommand>`. The full registered set (41 commands) is canonically stored in `lib/claude_memory/commands/registry.rb`. Stability:
 
 ### Stable commands (covered by semver)
 
@@ -90,13 +90,14 @@ May change in any minor; treat with care.
 | `claude-memory recall --semantic` / `--mode=hybrid` | Semantic-recall flags depend on the embedding backend; `tfidf` is stable, `fastembed`/`api` may change configuration knobs. |
 | `claude-memory embeddings` | Embedding-backend inspection; the JSON shape evolves with provider work. |
 | `claude-memory import-auto-memory [--dry-run]` | Imports Claude Code auto-memory markdown files into the project DB as facts. Introduced 0.12.0 from the 2026-05-21 audit; argument shape and idempotency contract are stable but the heuristic for predicate mapping may evolve. |
+| `claude-memory redact [--dry-run] [--scope SCOPE]` | Removes credentials saved by earlier versions. Introduced 0.14.4; output may change. |
 | `claude-memory ratify <fact_id_or_docid> [--scope SCOPE]` | Reaffirms a fact and resets its expiry clock. Introduced 0.14.0; may change while the fact lifecycle matures. |
 | `claude-memory setup-vectors [--provider=NAME] [--model=NAME] [--no-reindex] [--dry-run] [--status]` | Documented opt-in path for enabling vector recall via fastembed. Introduced 0.12.1. Writes `CLAUDE_MEMORY_EMBEDDING_PROVIDER` (and optional `CLAUDE_MEMORY_EMBEDDING_MODEL`) to `.claude/settings.json` env block, then re-embeds via `IndexCommand`. fastembed remains a dev/test gem dep by design; install via `gem install fastembed` if not present. Argument shape stable; the underlying re-index implementation may evolve. |
 
 ### Internal / not for external automation
 
 - `claude-memory index --vec` (rebuild operation) — semantics may shift with the embeddings overhaul.
-- `claude-memory git-lfs` — installation helper; output shape not guaranteed.
+- `claude-memory git-lfs` — removed in 0.14.4. The name only prints an explanation.
 - `claude-memory install-skill <name>` — skill plumbing.
 
 ### Exit codes (stable)
@@ -324,7 +325,7 @@ Run before tagging a release; wire into CI on the project's own DB to catch in-c
 6. Project active facts ≥ 5 (sanity floor — catches over-aggressive rejection).
 
 Run via `bundle exec rspec spec/benchmarks/health/ --tag benchmark`. The
-spec is **local-only** — `.claude/memory.sqlite3` is git-lfs tracked and CI
+spec is **local-only** — `.claude/memory.sqlite3` is not in git and CI
 checkout doesn't pull LFS objects, so the spec auto-skips on CI when it
 detects the unresolved pointer. Run it locally after `git lfs pull` to
 validate signal contracts before tagging a release.
