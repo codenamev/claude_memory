@@ -26,6 +26,26 @@ module Replay
       </answer>
     TEXT
 
+    RECHECK_SCHEMA = {type: "object", required: %w[superseded reason], properties: {
+      superseded: {type: "boolean"}, reason: {type: "string"}
+    }}.freeze
+
+    RECHECK_PROMPT = <<~TEXT
+      An answer about a software project was graded wrong because it differs from the
+      reference. Decide whether the reference is out of date instead.
+
+      Past conversations are text files in the current directory, named by date. Search them.
+      `superseded` is true only if a conversation shows the reference stopped being true and
+      the answer states what replaced it. If you cannot find that evidence, it is false.
+
+      Question: %<question>s
+      Reference: %<reference>s
+
+      <answer>
+      %<answer>s
+      </answer>
+    TEXT
+
     def initialize(model:, dir:)
       @model = model
       @dir = dir
@@ -36,6 +56,13 @@ module Replay
         evidence: question["evidence"], answer: answer)
       Claude.ask(prompt, model: @model, dir: @dir,
         args: ["--safe-mode", "--tools", "", "--json-schema", JSON.generate(SCHEMA)])
+    end
+
+    # @return [Claude::Reply] structured {superseded:, reason:}
+    def recheck(question, answer)
+      prompt = format(RECHECK_PROMPT, question: question["question"], reference: question["answer"], answer: answer)
+      Claude.ask(prompt, model: @model, dir: @dir,
+        args: ["--safe-mode", "--tools", Claude::READ_ONLY_TOOLS, "--json-schema", JSON.generate(RECHECK_SCHEMA)])
     end
   end
 end

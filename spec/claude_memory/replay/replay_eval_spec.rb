@@ -3,7 +3,7 @@
 require "spec_helper"
 require "json"
 require "tmpdir"
-%w[claude sessions questions arms grader].each { |f| require_relative "../../benchmarks/replay/#{f}" }
+%w[claude sessions questions backfill arms grader history_server].each { |f| require_relative "../../benchmarks/replay/#{f}" }
 
 RSpec.describe "Replay evaluation" do
   let(:dir) { Dir.mktmpdir }
@@ -25,9 +25,26 @@ RSpec.describe "Replay evaluation" do
     end
   end
 
+  describe Replay::Sessions do
+    it "ignores everything recorded after the cutoff" do
+      project = File.join(dir, "repo").tap { |d| FileUtils.mkdir_p(File.join(d, ".git")) }
+      records = (1..7).map do |day|
+        JSON.generate(type: "user", cwd: project, timestamp: "2026-01-0#{day}T00:00:00Z", message: {content: "day #{day}"})
+      end
+      FileUtils.mkdir_p(File.join(dir, "logs", "p"))
+      File.write(File.join(dir, "logs", "p", "s.jsonl"), records.join("\n"))
+
+      session = described_class.new(root: File.join(dir, "logs"), cutoff: "2026-01-05T12:00:00Z").all.first
+      expect(session.conversation).to include("day 5")
+      expect(session.conversation + session.raw).not_to include("day 6")
+      expect(session.date).to eq("2026-01-05T00:00:00Z")
+      expect(described_class.new(root: File.join(dir, "logs"), cutoff: "2026-01-05T00:30:00Z").all).to be_empty
+    end
+  end
+
   describe Replay::Questions do
     it "keeps only questions whose evidence is really in the conversation" do
-      session = Replay::Sessions::Session.new(id: "s", path: "p", project_path: "/p", date: "2026-01-01",
+      session = Replay::Sessions::Session.new(id: "s", raw: "", project_path: "/p", date: "2026-01-01",
         conversation: "User: Ship on Tuesday, because support is staffed.")
       questions = [{"question" => "a", "evidence" => "ship on tuesday"}, {"question" => "b", "evidence" => "ship on Friday"}]
       allow(Replay::Claude).to receive(:ask)
@@ -47,13 +64,34 @@ RSpec.describe "Replay evaluation" do
       expect(arms.args("none")).to eq(["--tools", "Read,Grep,Glob", "--safe-mode"])
     end
 
-    it "adds only its own feature to each later condition" do
+    it "adds only its own material to each later condition" do
       arms.instance_variable_set(:@injected, "facts")
       native = arms.args("native")
-      expect(arms.args("memory").first(native.size)).to eq(native)
-      expect(arms.args("history").first(native.size)).to eq(native)
-      expect(arms.args("history").join).not_to include("mcpServers")
-      expect(arms.args("memory").join).not_to include(File.join(dir, "history"))
+      question = {"session" => "abc"}
+      others = %w[memory history facts raw tool scale holdout].to_h { |arm| [arm, arms.args(arm, question)] }
+
+      expect(others.values.map { |args| args.first(native.size) }).to all(eq(native))
+      expect(others.values_at("history", "raw", "scale", "holdout").join).not_to include("mcpServers")
+      expect(others["facts"].join).not_to include(File.join(dir, "history"))
+    end
+
+    it "hides only the question's own session in the holdout" do
+      session = Replay::Sessions::Session
+      pool = %w[aaaaaaaa bbbbbbbb].map { |id| session.new(id: id, raw: "", project_path: "/p", date: "2026-01-01T00", conversation: id) }
+      described_class.new("/project", root: dir, sessions: [], pool: pool).hold_out("session" => "aaaaaaaa")
+
+      expect(Dir.children(File.join(dir, "holdout-aaaaaaaa"))).to eq(["2026-01-01-bbbbbbbb.txt"])
+    end
+  end
+
+  describe Replay::HistoryServer do
+    it "finds passages and reads around them" do
+      File.write(File.join(dir, "s1.txt"), Array.new(6) { |i| "Claude: part #{i} #{"filler " * 200}" }.join("\n\n") + "\n\nUser: ship on Tuesday")
+      server = described_class.new(dir)
+
+      expect(server.search("which day do we ship?")).to include("ship on Tuesday")
+      expect(server.read("s1", 1)).to include("part 0").and include("part 3")
+      expect(server.search("zebra")).to eq("No matches.")
     end
   end
 end

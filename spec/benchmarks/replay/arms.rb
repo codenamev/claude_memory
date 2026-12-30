@@ -7,48 +7,106 @@ module Replay
   # Prepares, for one project, the isolated workspaces each condition runs in.
   # Everything is copied: the real repository, notes, and databases are only read.
   class Arms
-    NAMES = %w[none native memory history].freeze
+    NAMES = %w[none native memory history facts raw tool scale holdout].freeze
     MEMORY_FILES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".mcp.json"].freeze
     GENERATED = ".claude/rules/claude_memory.*"
 
-    HISTORY_NOTE = "Transcripts of past conversations about this project are text files in %s. " \
-      "Search them with Grep when a question may depend on something discussed before."
+    # The same pointer for every kind of extra material, so only the material
+    # and how it is reached differ between conditions.
+    NOTE = "Past conversations about this project are available %s. " \
+      "Search them when a question may depend on something discussed before."
 
+    # @param backfill [Backfill, nil] needed by the "facts" condition
+    # @param pool [Array<Sessions::Session>] every project's sessions, for "scale" and "holdout"
     # @param root [String] empty directory outside any repository
-    def initialize(project_path, root:, sessions:)
+    def initialize(project_path, root:, sessions:, pool: [], backfill: nil)
       @project_path = project_path
       @root = root
       @sessions = sessions
+      @pool = pool
+      @backfill = backfill
       @config_dir = File.expand_path("~/.claude")
     end
 
-    def prepare
+    # @param arms [Array<String>] conditions that will be run
+    def prepare(arms = NAMES)
       clone("bare") { |dir| MEMORY_FILES.each { |name| FileUtils.rm_rf(File.join(dir, name)) } }
       clone("full") { |dir| FileUtils.rm_f(Dir[File.join(dir, GENERATED)]) }
       copy_notes
-      copy_databases
-      write_history
-      @injected = injected_context
+      prepare_memory if arms.include?("memory")
+      prepare_facts if arms.include?("facts")
+      write_history("history", @sessions)
+      write_history("scale", @pool)
+      copy_transcripts if arms.include?("raw")
       self
     end
 
     def dir(arm) = path((arm == "none") ? "bare" : "full")
 
+    # @param question [Hash, nil] needed by "holdout", which hides its session
     # @return [Array<String>] CLI flags for the condition
-    def args(arm)
+    def args(arm, question = nil)
       tools = ["--tools", Claude::READ_ONLY_TOOLS]
-      case arm
-      when "none" then tools + ["--safe-mode"]
-      when "native" then tools + native
-      when "memory"
-        tools + native + ["--mcp-config", mcp_config, "--allowedTools", "mcp__memory"] +
-          (@injected.empty? ? [] : ["--append-system-prompt", @injected])
-      when "history"
-        tools + native + ["--add-dir", path("history"), "--append-system-prompt", format(HISTORY_NOTE, path("history"))]
-      end
+      return tools + ["--safe-mode"] if arm == "none"
+
+      tools + native + extra(arm, question)
+    end
+
+    # Builds one folder per question, so call it before running in parallel.
+    def hold_out(question)
+      write_history(holdout_name(question), @pool.reject { |s| s.id == question["session"] })
     end
 
     private
+
+    def extra(arm, question)
+      case arm
+      when "native" then []
+      when "memory" then claude_memory("project", "config") + system_prompt(@injected)
+      when "facts"
+        claude_memory("backfilled", "backfilled-config") +
+          system_prompt("#{format(NOTE, "as facts through the memory tools (memory.recall)")}\n\n#{@backfilled}")
+      when "tool"
+        mcp("history", command: RbConfig.ruby, args: [File.join(__dir__, "history_server.rb"), path("history")]) +
+          system_prompt(format(NOTE, "through the search_history and read_history tools"))
+      when "holdout" then folder(holdout_name(question), "as text files in")
+      when "raw" then folder("raw", "as Claude Code transcripts (JSONL) in")
+      else folder(arm, "as text files in")
+      end
+    end
+
+    def holdout_name(question) = "holdout-#{question["session"]}"
+
+    def folder(name, kind)
+      ["--add-dir", path(name)] + system_prompt(format(NOTE, "#{kind} #{path(name)}"))
+    end
+
+    def system_prompt(text) = text.to_s.empty? ? [] : ["--append-system-prompt", text]
+
+    def mcp(name, **server)
+      ["--mcp-config", JSON.generate(mcpServers: {name => server}), "--allowedTools", "mcp__#{name}"]
+    end
+
+    def claude_memory(project, config)
+      env = {CLAUDE_PROJECT_DIR: path(project), CLAUDE_CONFIG_DIR: path(config)}
+      env[:CLAUDE_MEMORY_EMBEDDING_PROVIDER] = "fastembed" if project == "backfilled"
+      mcp("memory", command: "claude-memory", args: ["serve-mcp"], env: env)
+    end
+
+    def prepare_memory
+      copy_databases
+      @injected = injected_context("project", "config")
+    end
+
+    def prepare_facts
+      @backfill.build(@sessions.sort_by(&:date), project_dir: path("backfilled"), config_dir: path("backfilled-config"))
+      @backfilled = injected_context("backfilled", "backfilled-config")
+    end
+
+    def copy_transcripts
+      FileUtils.mkdir_p(path("raw"))
+      @sessions.each { |s| File.write(File.join(path("raw"), "#{s.id}.jsonl"), s.raw) }
+    end
 
     def path(name) = File.join(@root, name)
 
@@ -85,25 +143,20 @@ module Replay
       end
     end
 
-    def write_history
-      FileUtils.mkdir_p(path("history"))
-      @sessions.each { |s| File.write(File.join(path("history"), "#{s.date[0, 10]}-#{s.id[0, 8]}.txt"), s.conversation) }
+    def write_history(name, sessions)
+      FileUtils.mkdir_p(path(name))
+      sessions.each { |s| File.write(File.join(path(name), "#{s.date[0, 10]}-#{s.id[0, 8]}.txt"), s.conversation) }
     end
 
-    def injected_context
+    def injected_context(project, config)
       manager = ClaudeMemory::Store::StoreManager.new(
-        global_db_path: path("config/memory.sqlite3"),
-        project_db_path: path("project/.claude/memory.sqlite3"), project_path: path("project")
+        global_db_path: path("#{config}/memory.sqlite3"),
+        project_db_path: path("#{project}/.claude/memory.sqlite3"), project_path: path(project)
       )
       manager.ensure_both!
       ClaudeMemory::Hook::ContextInjector.new(manager, source: "startup").generate_context.to_s
     ensure
       manager&.close
-    end
-
-    def mcp_config
-      env = {CLAUDE_PROJECT_DIR: path("project"), CLAUDE_CONFIG_DIR: path("config")}
-      JSON.generate(mcpServers: {memory: {command: "claude-memory", args: ["serve-mcp"], env: env}})
     end
   end
 end
