@@ -66,7 +66,7 @@ class ReplayEval
     sessions = pool.group_by(&:project_path)
     backfill = Replay::Backfill.new(cache_dir: File.join(DATA_DIR, "facts"), model: @options[:model])
     questions.group_by { |q| q["project"] }.each do |project, group|
-      jobs = jobs_for(group).reject { |q, arm| done.include?([q["id"], arm]) }
+      jobs = jobs_for(group).reject { |q, arm| done.include?([q["id"], label(arm)]) }
       next if jobs.empty?
 
       Dir.mktmpdir("replay") do |root|
@@ -101,13 +101,13 @@ class ReplayEval
 
   def report
     rows = results
-    puts format("%-9s %3s %8s %8s %6s %10s %7s %9s %6s", "arm", "n", "correct", "partial", "wrong", "abstained", "errors", "tokens", "cost")
-    Replay::Arms::NAMES.each do |arm|
+    puts format("%-14s %3s %8s %8s %6s %10s %7s %9s %6s", "arm", "n", "correct", "partial", "wrong", "abstained", "errors", "tokens", "cost")
+    rows.map { |r| r["arm"] }.uniq.each do |arm|
       mine = rows.select { |r| r["arm"] == arm }
       next if mine.empty?
 
       count = ->(verdict) { mine.count { |r| r["verdict"] == verdict } }
-      puts format("%-9s %3d %8d %8d %6d %10d %7d %9d %6.2f", arm, mine.size, *Replay::Grader::VERDICTS.map(&count),
+      puts format("%-14s %3d %8d %8d %6d %10d %7d %9d %6.2f", arm, mine.size, *Replay::Grader::VERDICTS.map(&count),
         count.call("error"), mine.sum { |r| r["tokens"] } / mine.size, mine.sum { |r| r["cost"] })
     end
   end
@@ -117,6 +117,9 @@ class ReplayEval
   def results
     File.exist?(RESULTS) ? File.readlines(RESULTS).map { |line| JSON.parse(line) } : []
   end
+
+  # Tagged runs repeat a condition, for example after a fix, beside the original.
+  def label(arm) = @options[:tag] ? "#{arm}@#{@options[:tag]}" : arm
 
   # Conversations as they stood when the questions were written.
   def frozen_pool
@@ -142,7 +145,7 @@ class ReplayEval
     prompt = format(ANSWER_PROMPT, question["question"])
     reply = Replay::Claude.ask(prompt, model: @options[:model], dir: arms.dir(arm), args: arms.args(arm, question))
     grade = Dir.mktmpdir { |dir| Replay::Grader.new(model: @options[:judge], dir: dir).grade(question, reply.text) } unless reply.error
-    row = {id: question["id"], arm: arm, answer: reply.text, error: reply.error || grade&.error,
+    row = {id: question["id"], arm: label(arm), answer: reply.text, error: reply.error || grade&.error,
            verdict: grade&.structured&.fetch("verdict", nil) || "error", reason: grade&.structured&.fetch("reason", nil),
            tokens: reply.tokens, turns: reply.turns, cost: reply.cost, judge_cost: grade&.cost.to_f, model: @options[:model]}
     LOCK.synchronize { File.write(RESULTS, "#{JSON.generate(row)}\n", mode: "a") }
@@ -169,6 +172,7 @@ OptionParser.new do |o|
   o.on("--per-session N", Integer) { |v| options[:per_session] = v }
   o.on("--limit N", Integer) { |v| options[:limit] = v }
   o.on("--arms LIST", Array) { |v| options[:arms] = v }
+  o.on("--tag TAG", "Record as a repeat of the same conditions") { |v| options[:tag] = v }
   o.on("--model MODEL") { |v| options[:model] = v }
   o.on("--judge MODEL") { |v| options[:judge] = v }
 end.parse!

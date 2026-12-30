@@ -18,17 +18,16 @@ module ClaudeMemory
         # Query 2: Batch fetch ALL provenance records (1 query, not N!)
         provenance_by_content = fetch_all_provenance(content_ids)
 
-        # Pure logic: collect fact IDs (no I/O)
-        fact_ids = IndexQueryLogic.collect_fact_ids(
-          provenance_by_content,
-          content_ids,
-          @options.limit
-        )
-
-        return [] if fact_ids.empty?
-
         # Query 3: Batch fetch facts with entities (1 query, not N!)
-        fetch_facts(fact_ids)
+        facts = fetch_facts(provenance_by_content.values.flatten.map { |row| row[:fact_id] }.uniq)
+          .to_h { |fact| [fact[:id], fact] }
+
+        # Pure logic: rank facts, best source first (no I/O)
+        by_source = content_ids.map do |id|
+          provenance_by_content.fetch(id, []).filter_map { |row| facts[row[:fact_id]] }.uniq
+        end
+        Core::FactRelevance.rank(by_source.reject(&:empty?), @options.query_text)
+          .first(@options.limit).map { |fact, _score| build_entry(fact) }
       end
 
       private
@@ -65,20 +64,21 @@ module ClaudeMemory
           )
           .where(Sequel[:facts][:id] => fact_ids)
           .all
-          .map do |fact|
-            {
-              id: fact[:id],
-              docid: fact[:docid],
-              subject: fact[:subject_name],
-              predicate: fact[:predicate],
-              object_preview: truncate_preview(fact[:object_literal]),
-              status: fact[:status],
-              scope: fact[:scope],
-              confidence: fact[:confidence],
-              token_estimate: Core::TokenEstimator.estimate_fact(fact),
-              source: @options.source
-            }
-          end
+      end
+
+      def build_entry(fact)
+        {
+          id: fact[:id],
+          docid: fact[:docid],
+          subject: fact[:subject_name],
+          predicate: fact[:predicate],
+          object_preview: truncate_preview(fact[:object_literal]),
+          status: fact[:status],
+          scope: fact[:scope],
+          confidence: fact[:confidence],
+          token_estimate: Core::TokenEstimator.estimate_fact(fact),
+          source: @options.source
+        }
       end
 
       def truncate_preview(text)

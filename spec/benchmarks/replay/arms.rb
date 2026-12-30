@@ -9,6 +9,8 @@ module Replay
   class Arms
     NAMES = %w[none native memory history facts raw tool scale holdout].freeze
     MEMORY_FILES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".mcp.json"].freeze
+    # Evaluate the working tree, not the installed gem.
+    ROOT = File.expand_path("../../..", __dir__)
     GENERATED = ".claude/rules/claude_memory.*"
 
     # The same pointer for every kind of extra material, so only the material
@@ -90,7 +92,7 @@ module Replay
     def claude_memory(project, config)
       env = {CLAUDE_PROJECT_DIR: path(project), CLAUDE_CONFIG_DIR: path(config)}
       env[:CLAUDE_MEMORY_EMBEDDING_PROVIDER] = "fastembed" if project == "backfilled"
-      mcp("memory", command: "claude-memory", args: ["serve-mcp"], env: env)
+      mcp("memory", command: RbConfig.ruby, args: ["-I", File.join(ROOT, "lib"), File.join(ROOT, "exe/claude-memory"), "serve-mcp"], env: env)
     end
 
     def prepare_memory

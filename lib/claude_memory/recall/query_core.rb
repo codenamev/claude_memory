@@ -24,21 +24,11 @@ module ClaudeMemory
         content_ids = fts.search(query_text, limit: limit * 3)
         return [] if content_ids.empty?
 
-        provenance_by_content = store.recallable_provenance
-          .select(:fact_id, :content_item_id)
-          .where(content_item_id: content_ids)
-          .all
-          .group_by { |p| p[:content_item_id] }
+        ranked = rank_facts(store, query_text, content_ids).first(limit)
+        return [] if ranked.empty?
 
-        ordered_fact_ids = Core::FactCollector.collect_ordered_fact_ids(
-          provenance_by_content,
-          content_ids,
-          limit
-        )
-
-        return [] if ordered_fact_ids.empty?
-
-        facts_by_id = batch_find_facts(store, ordered_fact_ids)
+        ordered_fact_ids = ranked.map { |fact, _score| fact[:id] }
+        facts_by_id = ranked.to_h { |fact, _score| [fact[:id], fact] }
         receipts_by_fact_id = batch_find_receipts(store, ordered_fact_ids, include_raw_text: include_raw_text)
 
         Core::ResultBuilder.build_results(
@@ -47,6 +37,21 @@ module ClaudeMemory
           receipts_by_fact_id: receipts_by_fact_id,
           source: source
         )
+      end
+
+      # Facts cited by the matching content, ranked by their own text.
+      # @param content_ids [Array<Integer>] best match first
+      # @return [Array<Array(Hash, Float)>] facts with scores, best first
+      def rank_facts(store, query_text, content_ids)
+        cited = store.recallable_provenance
+          .where(content_item_id: content_ids)
+          .select(:fact_id, :content_item_id)
+          .all
+          .group_by { |row| row[:content_item_id] }
+        facts = batch_find_facts(store, cited.values.flatten.map { |row| row[:fact_id] }.uniq)
+        by_source = content_ids.map { |id| cited.fetch(id, []).filter_map { |row| facts[row[:fact_id]] }.uniq }
+
+        Core::FactRelevance.rank(by_source.reject(&:empty?), query_text)
       end
 
       def query_index_single_store(store, query_text, limit:, source:)
@@ -285,60 +290,38 @@ module ClaudeMemory
 
         return [] if ranked_results.empty?
 
-        content_ids = ranked_results.map { |r| r[:content_item_id] }
+        ranked = rank_facts(store, query_text, ranked_results.map { |r| r[:content_item_id] }).first(limit)
+        return [] if ranked.empty?
 
-        provenance_rows = store.recallable_provenance
-          .where(content_item_id: content_ids)
-          .select(:fact_id, :content_item_id)
-          .all
-
-        content_to_facts = provenance_rows.group_by { |r| r[:content_item_id] }
-
-        ranks = ranked_results.map { |r| r[:rank] }
-        min_rank = ranks.min
-        max_rank = ranks.max
-        range = (max_rank - min_rank).abs
-
-        seen_fact_ids = Set.new
-        scored_matches = []
-
-        ranked_results.each do |r|
-          similarity = if range > 0
-            0.1 + 0.9 * ((max_rank - r[:rank]).abs / range)
-          else
-            0.8
-          end
-
-          fact_ids = content_to_facts[r[:content_item_id]]&.map { |p| p[:fact_id] } || []
-          fact_ids.each do |fid|
-            next if seen_fact_ids.include?(fid)
-            seen_fact_ids.add(fid)
-            scored_matches << {fact_id: fid, similarity: similarity}
-          end
-        end
-
-        return [] if scored_matches.empty?
-
-        fact_ids = scored_matches.map { |m| m[:fact_id] }
-        facts_by_id = batch_find_facts(store, fact_ids)
-        receipts_by_fact_id = batch_find_receipts(store, fact_ids)
-
+        receipts_by_fact_id = batch_find_receipts(store, ranked.map { |fact, _score| fact[:id] })
         Core::ResultBuilder.build_results_with_scores(
-          scored_matches,
-          facts_by_id: facts_by_id,
+          text_similarities(ranked),
+          facts_by_id: ranked.to_h { |fact, _score| [fact[:id], fact] },
           receipts_by_fact_id: receipts_by_fact_id,
           source: source
-        ).take(limit)
+        )
+      end
+
+      # Scales scores to 0.1..1.0. A fact found only through its source text
+      # still counts as a weak match.
+      def text_similarities(ranked)
+        best = ranked.first.last
+        ranked.map do |fact, score|
+          {fact_id: fact[:id], similarity: best.positive? ? 0.1 + 0.9 * score / best : 0.1}
+        end
       end
 
       def merge_search_results(vector_results, text_results, limit, explain: false)
         Core::FactRanker.merge_search_results(vector_results, text_results, limit, explain: explain)
       end
 
+      # Content ranks only speak for a fact when the best match cites just one.
       def strong_fts_signal?(store, query_text)
-        fts = Index::LexicalFTS.new(store)
-        ranked_results = fts.search_with_ranks(query_text, limit: 5)
-        Recall::ExpansionDetector.strong_fts_signal?(ranked_results)
+        ranked_results = Index::LexicalFTS.new(store).search_with_ranks(query_text, limit: 5)
+        return false unless Recall::ExpansionDetector.strong_fts_signal?(ranked_results)
+
+        store.recallable_provenance.where(content_item_id: ranked_results.first[:content_item_id])
+          .distinct.select_map(:fact_id).size == 1
       end
 
       # Scope helpers
