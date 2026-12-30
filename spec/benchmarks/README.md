@@ -488,3 +488,25 @@ Add entries to `resolution_cases.yml`:
 **Why separate FTS5 and hybrid specs?** FTS5 is the always-available baseline (no model download needed). Hybrid includes vector search when embeddings are available. Separating them shows exactly what each retrieval mode contributes.
 
 **Why fastembed-rb / bge-small-en-v1.5?** It runs locally via ONNX (no API key, no network calls after download), produces 384-dimensional vectors matching ClaudeMemory's existing storage format, and supports asymmetric query/passage encoding for better retrieval accuracy. The ~67MB model is small enough to download in CI without friction.
+
+## Replay Evaluation
+
+The other benchmarks score retrieval over handwritten facts. The replay evaluation asks whether memory helps Claude answer questions about real past work.
+
+```bash
+bin/replay-eval generate --sessions 20 --per-session 2   # write questions from past sessions
+bin/replay-eval run                                      # answer and grade them
+bin/replay-eval report                                   # totals only
+```
+
+| Condition | What Claude gets |
+|---|---|
+| `none` | The repository, without its memory files |
+| `native` | The repository, `CLAUDE.md`, and Claude Code's own memory |
+| `memory` | `native` plus claude_memory's session context and MCP tools |
+| `history` | `native` plus searchable text of past conversations |
+
+- Answers are graded against a reference by a model that is not told the condition. Questions whose supporting quote is not in the conversation are dropped.
+- Session content stays in `tmp/replay`, which is gitignored. Do not commit it.
+- Calls use your Claude Code login and count against its usage, at roughly $0.10 per answer.
+- `history` can read the session a question came from, so it shows the best case for search. User-level `CLAUDE.md` is not loaded in any condition.
