@@ -124,4 +124,23 @@ RSpec.describe "Recall abstention: superseded facts" do
       expect(v1_status("deploys with capistrano")).to eq("superseded")
     end
   end
+
+  # One save can hold a whole session's facts, all sharing one content item.
+  describe "facts saved together" do
+    before do
+      facts = Array.new(25) { |i| {subject: "repo", predicate: "convention", object: "Unrelated rule number #{i} about naming"} }
+      facts.insert(20, {subject: "repo", predicate: "decision", object: "Launch sign in with a client secret because it already works"})
+      ClaudeMemory::MCP::Tools.new(manager).call("memory.store_extraction", {"facts" => facts.map { |f| f.transform_keys(&:to_s) }})
+    end
+
+    let(:question) { "Why did we launch sign in with a client secret?" }
+
+    it "returns the fact that answers the question, not the first ones saved" do
+      answer = a_string_starting_with("Launch sign in")
+      expect(objects_for(question).first).to match(answer)
+      expect(recall.query_semantic(question, mode: :both).first.dig(:fact, :object_literal)).to match(answer)
+      expect(recall.query_index(question).first[:object_preview]).to match(answer)
+      expect(ClaudeMemory::Recall.new(store).query(question).first.dig(:fact, :object_literal)).to match(answer)
+    end
+  end
 end

@@ -74,16 +74,11 @@ RSpec.describe ClaudeMemory::Core::FactRanker do
       expect(sorted.last[:source]).to eq(:global)
     end
 
-    it "sorts by creation time within same source" do
-      results = [
-        {fact: {subject_name: "User", predicate: "old", object_literal: "value", created_at: old_time}, source: :project},
-        {fact: {subject_name: "User", predicate: "new", object_literal: "value", created_at: new_time}, source: :project}
-      ]
-
-      sorted = described_class.dedupe_and_sort(results, 10)
-
-      expect(sorted.first[:fact][:predicate]).to eq("old")
-      expect(sorted.last[:fact][:predicate]).to eq("new")
+    it "keeps the order results arrive in within the same source" do
+      results = [["newest", "2026-03-01"], ["oldest", "2024-01-01"]].map do |object, time|
+        {fact: {subject_name: "repo", predicate: "decision", object_literal: object, created_at: time}, source: :project}
+      end
+      expect(described_class.dedupe_and_sort(results, 10).map { |r| r[:fact][:object_literal] }).to eq(%w[newest oldest])
     end
 
     it "limits results to specified count" do

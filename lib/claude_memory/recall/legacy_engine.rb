@@ -19,37 +19,12 @@ module ClaudeMemory
         content_ids = @fts.search(effective_query, limit: limit * 3)
         return [] if content_ids.empty?
 
-        provenance_by_content = @store.recallable_provenance
-          .select(:fact_id, :content_item_id)
-          .where(content_item_id: content_ids)
-          .all
-          .group_by { |p| p[:content_item_id] }
+        facts = rank_facts(@store, effective_query, content_ids).map(&:first)
+          .select { |fact| fact_matches_scope?(fact, scope) }.first(limit)
+        return [] if facts.empty?
 
-        all_fact_ids = []
-        seen_fact_ids = Set.new
-        content_ids.each do |content_id|
-          (provenance_by_content[content_id] || []).each do |prov|
-            next if seen_fact_ids.include?(prov[:fact_id])
-            seen_fact_ids.add(prov[:fact_id])
-            all_fact_ids << prov[:fact_id]
-          end
-        end
-
-        return [] if all_fact_ids.empty?
-
-        facts_by_id = batch_find_facts(@store, all_fact_ids)
-
-        selected_fact_ids = []
-        all_fact_ids.each do |fact_id|
-          fact = facts_by_id[fact_id]
-          next unless fact
-          next unless fact_matches_scope?(fact, scope)
-          selected_fact_ids << fact_id
-          break if selected_fact_ids.size >= limit
-        end
-
-        return [] if selected_fact_ids.empty?
-
+        selected_fact_ids = facts.map { |fact| fact[:id] }
+        facts_by_id = facts.to_h { |fact| [fact[:id], fact] }
         receipts_by_fact_id = batch_find_receipts(@store, selected_fact_ids)
 
         facts_with_provenance = selected_fact_ids.map do |fact_id|

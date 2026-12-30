@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Recall finds the fact you asked about, not the first ones saved with it.** `memory.store_extraction` saves a session's facts together, and search ranked the batch rather than the facts in it, then returned them in the order they were saved. `memory.recall` also re-sorted its results oldest first. Facts are now ranked by their own text whenever they share a source. On questions from real sessions whose answer had been saved, `memory.recall` returned it for 21 of 21, up from 9. This applies to `memory.recall`, `memory.recall_index`, and `memory.recall_semantic`. Existing databases need no migration.
+
 ## [0.14.2] - 2026-12-29
 
 Completes the 0.14.1 cleanup for the global database. No schema changes.

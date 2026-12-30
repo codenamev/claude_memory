@@ -21,14 +21,11 @@ module ClaudeMemory
           unique_results << result
         end
 
-        # Sort by source priority (project first)
-        unique_results.sort_by do |item|
-          source_priority = (item[:source] == :project) ? 0 : 1
-          [source_priority]
-        end.first(limit)
+        unique_results.partition { |item| item[:source] == :project }.flatten(1).first(limit)
       end
 
-      # Deduplicate full fact results by signature and sort by source + creation time
+      # Deduplicate full fact results by signature and put project results first,
+      # keeping the relevance order the results arrive in
       # @param results [Array<Hash>] Results with :fact hash containing fact data, :source symbol
       # @param limit [Integer] Maximum results to return
       # @return [Array<Hash>] Deduplicated and sorted results
@@ -45,10 +42,7 @@ module ClaudeMemory
           unique_results << result
         end
 
-        unique_results.sort_by do |item|
-          source_priority = (item[:source] == :project) ? 0 : 1
-          [source_priority, item[:fact][:created_at]]
-        end.first(limit)
+        unique_results.partition { |item| item[:source] == :project }.flatten(1).first(limit)
       end
 
       # Sort facts by scope priority: current project > global > other projects
@@ -56,13 +50,14 @@ module ClaudeMemory
       # @param project_path [String] Current project path for comparison
       # @return [Array<Hash>] Sorted facts
       def self.sort_by_scope_priority(facts_with_provenance, project_path)
-        facts_with_provenance.sort_by do |item|
+        # sort_by is not stable; the index keeps relevance order within a scope.
+        facts_with_provenance.each_with_index.sort_by do |item, index|
           fact = item[:fact]
           is_current_project = fact[:project_path] == project_path
           is_global = fact[:scope] == "global"
 
-          [is_current_project ? 0 : 1, is_global ? 0 : 1]
-        end
+          [is_current_project ? 0 : 1, is_global ? 0 : 1, index]
+        end.map(&:first)
       end
 
       # Deduplicate semantic search results by fact_id, keeping highest similarity
