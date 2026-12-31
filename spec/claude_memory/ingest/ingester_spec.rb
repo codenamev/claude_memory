@@ -291,13 +291,18 @@ RSpec.describe ClaudeMemory::Ingest::Ingester do
         ingester_with_env = described_class.new(store, env: env)
 
         File.write(transcript_path, "content\n")
-        result = ingester_with_env.ingest(
-          source: "claude_code",
-          session_id: "sess-1",
-          transcript_path: transcript_path
-        )
+        # Outside any repo: in a linked worktree, project_dir is the main clone.
+        Dir.mktmpdir("cm-no-repo") do |dir|
+          Dir.chdir(dir) do
+            result = ingester_with_env.ingest(
+              source: "claude_code",
+              session_id: "sess-1",
+              transcript_path: transcript_path
+            )
 
-        expect(result[:project_path]).to eq(Dir.pwd)
+            expect(result[:project_path]).to eq(Dir.pwd)
+          end
+        end
       end
     end
 
