@@ -10,6 +10,27 @@ module ClaudeMemory
       private
 
       def ensure_schema!
+        return if schema_current?
+
+        with_migration_lock { migrate! }
+      end
+
+      def schema_current?
+        current_schema_version == SCHEMA_VERSION && get_meta("schema_version") == SCHEMA_VERSION.to_s
+      end
+
+      # Hooks run in parallel, so several processes can find the same database in
+      # need of migration. The first one migrates; the rest then find it done.
+      def with_migration_lock
+        return yield unless File.file?(@db_path) # such as ":memory:"
+
+        File.open("#{@db_path}.lock", File::RDWR | File::CREAT, 0o600) do |file|
+          file.flock(File::LOCK_EX)
+          yield
+        end
+      end
+
+      def migrate!
         migrations_path = File.expand_path("../../../db/migrations", __dir__)
 
         # Handle backward compatibility: databases created with old migration system

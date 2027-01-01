@@ -47,7 +47,7 @@ When ambiguous, default is **internal** — easier to promote later than demote.
 
 ## 2. Public CLI surface
 
-All commands listed in `Commands::Registry::COMMANDS` are reachable via `claude-memory <subcommand>`. The full registered set (41 commands) is canonically stored in `lib/claude_memory/commands/registry.rb`. Stability:
+All commands listed in `Commands::Registry::COMMANDS` are reachable via `claude-memory <subcommand>`. The full registered set (42 commands) is canonically stored in `lib/claude_memory/commands/registry.rb`. Stability:
 
 ### Stable commands (covered by semver)
 
@@ -90,6 +90,7 @@ May change in any minor; treat with care.
 | `claude-memory recall --semantic` / `--mode=hybrid` | Semantic-recall flags depend on the embedding backend; `tfidf` is stable, `fastembed`/`api` may change configuration knobs. |
 | `claude-memory embeddings` | Embedding-backend inspection; the JSON shape evolves with provider work. |
 | `claude-memory import-auto-memory [--dry-run]` | Imports Claude Code auto-memory markdown files into the project DB as facts. Introduced 0.12.0 from the 2026-05-21 audit; argument shape and idempotency contract are stable but the heuristic for predicate mapping may evolve. |
+| `claude-memory history [--import]` | Shows and imports saved conversations. Introduced 0.15.0; output may change. |
 | `claude-memory redact [--dry-run] [--scope SCOPE]` | Removes credentials saved by earlier versions. Introduced 0.14.4; output may change. |
 | `claude-memory ratify <fact_id_or_docid> [--scope SCOPE]` | Reaffirms a fact and resets its expiry clock. Introduced 0.14.0; may change while the fact lifecycle matures. |
 | `claude-memory setup-vectors [--provider=NAME] [--model=NAME] [--no-reindex] [--dry-run] [--status]` | Documented opt-in path for enabling vector recall via fastembed. Introduced 0.12.1. Writes `CLAUDE_MEMORY_EMBEDDING_PROVIDER` (and optional `CLAUDE_MEMORY_EMBEDDING_MODEL`) to `.claude/settings.json` env block, then re-embeds via `IndexCommand`. fastembed remains a dev/test gem dep by design; install via `gem install fastembed` if not present. Argument shape stable; the underlying re-index implementation may evolve. |
@@ -336,7 +337,7 @@ Listed here for honesty — these surfaces look public but are not.
 
 - **Dashboard JSON HTTP API.** The `claude-memory dashboard` server's endpoints are an internal interface for the bundled UI. Don't build scripts against `GET /api/trust` etc. — endpoints, response shapes, and even URL paths may change without notice.
 - **`activity_events.detail_json` fields not in `spec/smoke/expected_fields.yml`.** Inspecting a missing field during debugging is fine; relying on it in scripts is not.
-- **The exact text of `additionalContext`.** The Markdown sections (`## Decisions`, `## Conventions`, `## Architecture`) and their order are stable, and each appears only when it has facts to show; `## Pending Knowledge Extraction` and `## Auto-Memory Mirror Candidates` were removed in 0.14.1; the per-fact rendering format inside each section is tuned for prompt quality and may change. The `## Observations` and `## Observation Reflection` sections (observational layer) and the published `.claude/rules/claude_memory.observations.md` snapshot are **experimental** while the layer is built out.
+- **The exact text of `additionalContext`.** The Markdown sections (`## Decisions`, `## Conventions`, `## Architecture`) and their order are stable, and each appears only when it has facts to show; `## Past Conversations` (0.15.0) follows them and is **experimental**, as are the location and format of the history files; `## Pending Knowledge Extraction` and `## Auto-Memory Mirror Candidates` were removed in 0.14.1; the per-fact rendering format inside each section is tuned for prompt quality and may change. The `## Observations` and `## Observation Reflection` sections (observational layer) and the published `.claude/rules/claude_memory.observations.md` snapshot are **experimental** while the layer is built out.
 - **Internal env vars** (anything not listed in `Configuration` instance methods or in this doc). Examples that exist but are internal: `CLAUDE_MEMORY_LOG_LEVEL`, debug flags surfaced during development.
 - **Test/spec/fixture infrastructure.** `spec/benchmarks/`, `spec/evals/`, `spec/support/` are not public APIs.
 - **Plugin-format paths.** `.claude-plugin/`, `scripts/serve-mcp.sh`, etc. are part of the Claude Code plugin format integration; treat them as opaque.

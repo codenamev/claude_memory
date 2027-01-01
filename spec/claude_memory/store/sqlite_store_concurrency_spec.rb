@@ -66,6 +66,21 @@ RSpec.describe ClaudeMemory::Store::SQLiteStore, "concurrency" do
       end
     end
 
+    # Claude Code runs a session's hooks in parallel, so a new project's database
+    # is opened by several processes before any of them has set it up.
+    it "lets several processes open a database that does not exist yet" do
+      script = 'require "claude_memory"; s = ClaudeMemory::Store::SQLiteStore.new(ARGV[0]); puts s.schema_version; s.close'
+      lib = File.expand_path("../../../lib", __dir__)
+
+      results = Timeout.timeout(60) do
+        Array.new(6) do
+          Thread.new { Open3.capture2e(RbConfig.ruby, "-I", lib, "-e", script, db_path).first.strip }
+        end.map(&:value)
+      end
+
+      expect(results).to all(eq(described_class::SCHEMA_VERSION.to_s))
+    end
+
     it "allows read access while another process writes (WAL mode)" do
       # Skip on Ruby 4.0+ due to fork + Extralite native extension compatibility issues
       # The main concurrent access test above (45s timeout) validates core behavior
