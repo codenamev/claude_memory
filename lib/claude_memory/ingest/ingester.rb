@@ -67,9 +67,10 @@ module ClaudeMemory
         end
 
         metadata = @metadata_extractor.extract(delta)
-        tool_calls = @tool_filter.filter(@tool_extractor.extract(delta))
-        tool_calls = compress_tool_calls(tool_calls)
-        delta = ContentSanitizer.strip_tags(delta)
+        # Before extracting tool calls, which shorten long input: tagged text
+        # must be gone first, and half a credential is not recognisable.
+        delta = Core::SecretRedactor.redact(ContentSanitizer.strip_tags(delta))
+        tool_calls = compress_tool_calls(@tool_filter.filter(@tool_extractor.extract(delta)))
 
         {
           delta: delta,

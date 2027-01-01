@@ -167,7 +167,7 @@ Ingest records transcripts and nothing more. Facts are written by Claude or by a
   - Each command is a separate class (HelpCommand, DoctorCommand, etc.)
   - All commands inherit from BaseCommand
   - Dependency injection for I/O (stdout, stderr, stdin)
-  - 40 commands total, each focused on single responsibility
+  - 41 commands total, each focused on single responsibility
 
 - **`Configuration`**: Centralized ENV access (`configuration.rb`)
   - Single source of truth for paths and environment variables
@@ -195,7 +195,10 @@ Ingest records transcripts and nothing more. Facts are written by Claude or by a
   - Schema includes: content_items, entities, facts, provenance, fact_links, conflicts, mcp_tool_calls
   - Transaction safety for multi-step operations
 
+- **Credential redaction**: `Core::SecretRedactor` recognises credentials, and `Store::RedactingDataset` applies it to every string written through Sequel, so callers do not have to. Raw SQL bypasses it: `LexicalFTS#index_content_item` redacts for itself, and any new raw insert must too. Raise `SecretRedactor::VERSION` when patterns change so `Sweep::SecretCleanup` scans old rows again
+
 - **`Infrastructure`**: I/O abstractions (`infrastructure/`)
+  - `GitPrivacy`: Keeps a database out of git through the local exclude file
   - `FileSystem`: Real filesystem wrapper
   - `InMemoryFileSystem`: Fast in-memory testing without disk I/O
 
@@ -342,7 +345,7 @@ Also update `SECTION_MAP` if the predicate should appear in a specific snapshot 
 
 - `lib/claude_memory.rb`: Main module, requires, database path helpers
 - `lib/claude_memory/cli.rb`: Thin command router (41 lines)
-- `lib/claude_memory/commands/`: Individual command classes (40 commands)
+- `lib/claude_memory/commands/`: Individual command classes (41 commands)
 - `lib/claude_memory/configuration.rb`: Centralized configuration and ENV access
 - `lib/claude_memory/domain/`: Domain models (Fact, Entity, Provenance, Conflict)
 - `lib/claude_memory/core/`: Value objects and null objects

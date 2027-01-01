@@ -55,6 +55,7 @@ module ClaudeMemory
         run_if_within_budget { @stats[:scope_leakage_fixed] = maintenance.fix_scope_leakage }
         run_if_within_budget { @stats[:orphaned_provenance_deleted] = maintenance.prune_orphaned_provenance }
         run_if_within_budget { @stats[:old_content_pruned] = maintenance.prune_old_content }
+        run_if_within_budget { @stats[:secrets_redacted] = maintenance.redact_stored_secrets }
         run_if_within_budget { @stats[:mcp_tool_calls_pruned] = maintenance.prune_old_mcp_tool_calls }
         run_if_within_budget { @stats[:otel_metrics_pruned] = maintenance.prune_old_otel_metrics }
         run_if_within_budget { @stats[:otel_events_pruned] = maintenance.prune_old_otel_events }

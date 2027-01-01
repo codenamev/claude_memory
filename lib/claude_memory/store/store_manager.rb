@@ -63,8 +63,11 @@ module ClaudeMemory
       def ensure_project!
         return @project_store if @project_store
 
+        created = !File.exist?(@project_db_path)
         FileUtils.mkdir_p(File.dirname(@project_db_path))
         @project_store = SQLiteStore.new(@project_db_path)
+        Infrastructure::GitPrivacy.new(@project_db_path).protect! if created
+        @project_store
       end
 
       # Open both global and project stores.

@@ -55,6 +55,7 @@ module ClaudeMemory
         stats = sweeper.run!(budget_seconds: budget)
         stats[:recall_timestamps_refreshed] = refresh_recall_timestamps
         sweep_global(budget)
+        Infrastructure::GitPrivacy.new(@store.db_path).protect!
 
         log_activity("hook_sweep", status: "success", t0: t0,
           details: {elapsed_seconds: stats[:elapsed_seconds],
