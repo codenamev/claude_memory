@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.4] - 2026-12-30
+
+**Privacy release. Please upgrade, then run `claude-memory redact`.** No schema changes.
+
+### Upgrade Notes
+
+- **Run `claude-memory redact` once.** Earlier versions saved whatever a session contained, including credentials that a command printed. The command removes them from both databases, the search index, and freed space in the files. `--dry-run` counts them first. The sweep also cleans a little after each session.
+- **Check that `.claude/memory.sqlite3` was never committed or packaged.** It holds full session transcripts. `claude-memory doctor` warns if git tracks it. If it was ever pushed or published, replace any credentials it held.
+
+### Added
+
+- **Credentials are removed before anything is saved.** This covers common key formats, private keys, passwords in URLs, bearer tokens, and values assigned to names like `API_KEY` or `password`, in every table and the search index. It is best effort: a secret that looks like ordinary text is not recognised.
+- **`claude-memory redact`** cleans databases written by earlier versions.
+- **The project database is kept out of git.** New databases, and existing ones at the next sweep, are ignored through `.git/info/exclude`. No project file changes.
+- **`doctor` warns** when git tracks or does not ignore a database, and when old text has not been checked for credentials.
+
+### Changed
+
+- Database files can be read only by their owner, and deleted text is overwritten rather than left in free space.
+
+### Fixed
+
+- `<secret>` tags inside a tool call are honoured. The tagged text was removed from the transcript but kept in the saved tool call.
+
+### Removed
+
+- `claude-memory git-lfs`, which set up a project to commit its database. It now explains why not to.
+
 ## [0.14.3] - 2026-12-30
 
 Fixes fact search. No schema changes.

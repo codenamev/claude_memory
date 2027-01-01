@@ -137,7 +137,7 @@ File-searchable questions ("what version is this?") and one-shot code generation
 - **Hybrid Search**: FTS5 full-text + semantic vector search with Reciprocal Rank Fusion
 - **Native Vector Storage**: [sqlite-vec](https://github.com/asg017/sqlite-vec) for fast KNN search with local embeddings ([fastembed-rb](https://github.com/khasinski/fastembed-rb), no API key)
 - **Session Context**: Automatic context injection at session start with recent facts
-- **Privacy First**: `<private>` tags exclude sensitive data
+- **Privacy First**: Credentials are removed before saving, and `<private>` tags exclude anything else
 - **Progressive Disclosure**: Lightweight queries before full details
 - **Semantic Shortcuts**: Quick access to decisions, conventions, architecture
 - **Truth Maintenance**: Automatic conflict resolution
@@ -257,11 +257,18 @@ Exclude sensitive data from memory using privacy tags:
 You: "My API key is <private>sk-abc123</private>"
 Claude: [uses it during session]
 
-# Stored: "API endpoint configured with key"
-# NOT stored: "sk-abc123"
+# Nothing from this part of the conversation is stored
 ```
 
 Supported tags: `<private>`, `<no-memory>`, `<secret>`
+
+`<private>` and `<no-memory>` skip the whole stretch of conversation they appear in. `<secret>` removes only the tagged text.
+
+**Credentials** are removed automatically before anything is saved (0.14.4+): common key formats, private keys, passwords in URLs, and values assigned to names like `API_KEY` or `password`. This is best effort. A secret that looks like ordinary text will not be recognised, so still tag anything sensitive.
+
+**The database holds your session transcripts.** Keep `.claude/memory.sqlite3` out of git and out of anything you package. New databases are ignored through `.git/info/exclude`, and `claude-memory doctor` warns if git tracks one. To share knowledge with a team, commit the file that `claude-memory publish` writes.
+
+**Upgrading from an earlier version?** Run `claude-memory redact` once to remove credentials already saved. `--dry-run` counts them first.
 
 ## Upgrading
 

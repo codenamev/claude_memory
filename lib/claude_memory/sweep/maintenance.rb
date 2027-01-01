@@ -165,6 +165,12 @@ module ClaudeMemory
         RegexExtractionRetirement.new(@store).run
       end
 
+      # Redact credentials saved by earlier versions, a little at a time.
+      # Returns: Integer count of rows redacted
+      def redact_stored_secrets(seconds: 2)
+        SecretCleanup.new(@store).run(seconds: seconds)[:redacted]
+      end
+
       # Backfill vector index for unindexed facts.
       # Returns: Integer count of backfilled embeddings (0 if unavailable)
       def backfill_vec_index(limit: 100)

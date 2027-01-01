@@ -20,6 +20,7 @@ module ClaudeMemory
       end
 
       def index_content_item(content_item_id, text)
+        text = Core::SecretRedactor.redact(text)
         ensure_fts_table!
         if contentless?
           existing = @db.fetch("SELECT rowid FROM content_fts WHERE rowid = ?", content_item_id).first

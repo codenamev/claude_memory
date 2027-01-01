@@ -31,14 +31,28 @@ module ClaudeMemory
       # @return [Sequel::Database] the underlying Sequel database connection
       attr_reader :db
 
+      # @return [String] filesystem path to the database
+      attr_reader :db_path
+
       # Open (or create) a SQLite database and migrate to the current schema.
       # @param db_path [String] filesystem path to the SQLite database file
       def initialize(db_path)
         @db_path = db_path
         @db = connect_database(db_path)
+        @db.extend_datasets(RedactingDataset)
+        restrict_permissions
 
         ensure_schema!
       end
+
+      # Only the owner may read transcripts. SQLite gives the write-ahead log the
+      # same mode as the database.
+      def restrict_permissions
+        File.chmod(0o600, @db_path) if File.file?(@db_path) && File.owned?(@db_path)
+      rescue SystemCallError => e
+        ClaudeMemory.logger.debug("could not restrict permissions: #{e.message}")
+      end
+      private :restrict_permissions
 
       # Disconnect from the database.
       # @return [void]
