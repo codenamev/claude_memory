@@ -42,8 +42,11 @@ module Replay
     end
 
     # @return [Array(Array<Hash>, Float)] questions whose evidence was found, and cost
-    def for(session, count:)
-      excerpt = session.conversation[-EXCERPT_CHARS..] || session.conversation
+    # @param skip [Integer] characters to leave out at the end, already used for
+    #   earlier questions
+    def for(session, count:, skip: 0)
+      conversation = session.conversation[0, session.conversation.size - skip]
+      excerpt = conversation[-EXCERPT_CHARS..] || conversation
       reply = Claude.ask(format(PROMPT, count: count, conversation: excerpt), model: @model, dir: @dir,
         args: ["--safe-mode", "--tools", "", "--json-schema", JSON.generate(SCHEMA)])
       warn "question generation failed: #{reply.error}" if reply.error

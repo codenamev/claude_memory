@@ -26,7 +26,9 @@ require "claude_memory"
 %w[claude sessions questions backfill arms grader].each { |f| require_relative "../spec/benchmarks/replay/#{f}" }
 
 class ReplayEval
-  DATA_DIR = File.expand_path("../tmp/replay", __dir__)
+  # A new round gets its own folder: REPLAY_ROUND=round4 bin/replay-eval ...
+  BASE_DIR = File.expand_path("../tmp/replay", __dir__)
+  DATA_DIR = File.join(BASE_DIR, ENV.fetch("REPLAY_ROUND", ""))
   QUESTIONS = File.join(DATA_DIR, "questions.json")
   RESULTS = File.join(DATA_DIR, "results.jsonl")
   RECHECKS = File.join(DATA_DIR, "rechecks.json")
@@ -57,6 +59,33 @@ class ReplayEval
     questions.each_with_index { |q, i| q["id"] = i + 1 }
     File.write(QUESTIONS, JSON.pretty_generate(questions))
     puts "#{questions.size} questions from #{picked.size} sessions in #{picked.map(&:project_path).uniq.size} projects, $#{cost.round(2)}"
+  end
+
+  # New questions from sessions, or parts of sessions, not used before: half
+  # from sessions that Claude Code has deleted.
+  def generate_fresh
+    sessions = Replay::Sessions.new
+    used = JSON.parse(File.read(File.join(BASE_DIR, "questions.json"))).map { |q| q["session"] }.uniq
+    size = Replay::Questions::EXCERPT_CHARS
+    recent = sessions.all.filter_map do |s|
+      skip = used.include?(s.id) ? size : 0
+      [s, skip] if s.conversation.size - skip > 5_000
+    end
+    half = @options[:sessions] / 2
+    picked = spread(recent) { |s, _| s.project_path }.first(half) +
+      spread(sessions.deleted.map { |s| [s, 0] }) { |s, _| s.project_path }.first(half)
+    cost = 0.0
+    questions = Dir.mktmpdir do |dir|
+      in_parallel(picked) do |session, skip|
+        found, spent = Replay::Questions.new(model: @options[:judge], dir: dir).for(session, count: @options[:per_session], skip: skip)
+        LOCK.synchronize { cost += spent }
+        found.map { |q| q.merge("deleted" => session.deleted) }
+      end.flatten
+    end
+    questions.each_with_index { |q, i| q["id"] = i + 1 }
+    File.write(QUESTIONS, JSON.pretty_generate(questions))
+    puts "#{questions.size} questions, #{questions.count { |q| q["deleted"] }} from deleted sessions, " \
+      "#{questions.map { |q| q["project"] }.uniq.size} projects, $#{cost.round(2)}"
   end
 
   def run
@@ -123,7 +152,8 @@ class ReplayEval
 
   # Conversations as they stood when the questions were written.
   def frozen_pool
-    Replay::Sessions.new(cutoff: File.mtime(QUESTIONS).utc.iso8601).all
+    sessions = Replay::Sessions.new(cutoff: File.mtime(QUESTIONS).utc.iso8601)
+    @options[:deleted] ? sessions.all + sessions.deleted : sessions.all
   end
 
   # "holdout" needs only one question per session.
@@ -131,6 +161,12 @@ class ReplayEval
     questions.product(@options[:arms]).reject do |question, arm|
       arm == "holdout" && questions.find { |q| q["session"] == question["session"] } != question
     end
+  end
+
+  # Takes items from each group in turn.
+  def spread(items, &group)
+    queues = items.group_by(&group).values
+    queues.map(&:size).max.to_i.times.flat_map { |i| queues.filter_map { |queue| queue[i] } }
   end
 
   # Spreads the sample across projects instead of taking one project's newest.
@@ -142,12 +178,14 @@ class ReplayEval
   end
 
   def record(question, arm, arms)
+    return if @options[:max_cost] && results.sum { |r| r["cost"] + r["judge_cost"] } > @options[:max_cost]
+
     prompt = format(ANSWER_PROMPT, question["question"])
-    reply = Replay::Claude.ask(prompt, model: @options[:model], dir: arms.dir(arm), args: arms.args(arm, question))
+    reply = Replay::Claude.ask(prompt, model: @options[:model], dir: arms.dir(arm), args: arms.args(arm, question) + ["--output-format", "stream-json"])
     grade = Dir.mktmpdir { |dir| Replay::Grader.new(model: @options[:judge], dir: dir).grade(question, reply.text) } unless reply.error
     row = {id: question["id"], arm: label(arm), answer: reply.text, error: reply.error || grade&.error,
            verdict: grade&.structured&.fetch("verdict", nil) || "error", reason: grade&.structured&.fetch("reason", nil),
-           tokens: reply.tokens, turns: reply.turns, cost: reply.cost, judge_cost: grade&.cost.to_f, model: @options[:model]}
+           tokens: reply.tokens, turns: reply.turns, tools: reply.tools.map { |call| call[0, 200] }, cost: reply.cost, judge_cost: grade&.cost.to_f, model: @options[:model]}
     LOCK.synchronize { File.write(RESULTS, "#{JSON.generate(row)}\n", mode: "a") }
   end
 
@@ -172,9 +210,11 @@ OptionParser.new do |o|
   o.on("--per-session N", Integer) { |v| options[:per_session] = v }
   o.on("--limit N", Integer) { |v| options[:limit] = v }
   o.on("--arms LIST", Array) { |v| options[:arms] = v }
+  o.on("--deleted", "Include sessions Claude Code has deleted") { options[:deleted] = true }
+  o.on("--max-cost USD", Float, "Stop starting calls above this") { |v| options[:max_cost] = v }
   o.on("--tag TAG", "Record as a repeat of the same conditions") { |v| options[:tag] = v }
   o.on("--model MODEL") { |v| options[:model] = v }
   o.on("--judge MODEL") { |v| options[:judge] = v }
 end.parse!
-abort "Usage: bin/replay-eval generate|run|recheck|report" unless %w[generate run recheck report].include?(command)
+abort "Usage: bin/replay-eval generate|run|recheck|report" unless %w[generate generate_fresh run recheck report].include?(command)
 ReplayEval.new(options).public_send(command)
