@@ -25,7 +25,7 @@ module ClaudeMemory
         manager = ClaudeMemory::Store::StoreManager.new
         store = manager.store_for_scope(opts[:scope])
 
-        fact_id = resolve_fact_id(store, identifier)
+        fact_id = store.resolve_fact_id(identifier)
         unless fact_id
           stderr.puts "Fact '#{identifier}' not found in #{opts[:scope]} database."
           manager.close
@@ -43,19 +43,6 @@ module ClaudeMemory
         stdout.puts "Rejected fact ##{fact_id} in #{opts[:scope]} database."
         stdout.puts "Resolved #{result[:conflicts_resolved]} open conflict(s)." if result[:conflicts_resolved] > 0
         0
-      end
-
-      private
-
-      # Accept either a numeric fact id or an 8-char docid hex string.
-      # @param store [Store::SQLiteStore] database to look up the fact in
-      # @param identifier [String] numeric fact id or hex docid
-      # @return [Integer, nil] resolved fact id, or nil if not found
-      def resolve_fact_id(store, identifier)
-        return identifier.to_i if identifier.match?(/\A\d+\z/)
-
-        row = store.find_fact_by_docid(identifier)
-        row ? row[:id] : nil
       end
     end
   end

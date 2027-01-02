@@ -60,7 +60,7 @@ module ClaudeMemory
       end
 
       def explain(fact_id_or_docid, scope:)
-        fact_id = resolve_fact_identifier(@store, fact_id_or_docid)
+        fact_id = @store.resolve_fact_id(fact_id_or_docid)
         explain_from_store(@store, fact_id)
       end
 

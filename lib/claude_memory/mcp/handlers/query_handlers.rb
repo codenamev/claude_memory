@@ -54,7 +54,7 @@ module ClaudeMemory
           # Episodic provenance: if this fact was promoted from observations,
           # show the lineage back to them (reverse of observations.promoted_fact_id).
           store = get_store_for_scope(scope)
-          promoted_from = store ? store.observations_for_fact(args["fact_id"]) : []
+          promoted_from = store ? store.observations_for_fact(explanation[:fact][:id]) : []
           result[:promoted_from_observations] = promoted_from if result.is_a?(Hash) && promoted_from.any?
 
           result
