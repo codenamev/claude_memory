@@ -26,7 +26,7 @@ OpenWiki is the same mission approached from the opposite direction: the LLM aut
 
 ### High Priority Recommendations
 
-- [ ] **101. Explicit no-op permission in extraction prompts** ⭐
+- [x] **101. (Dropped 2026-12-28: Claude does not act on the prompt this refines) Explicit no-op permission in extraction prompts** ⭐
   - Value: Cheapest anti-hallucination lever found across all studies — attacks the forced-extraction pressure behind the distiller-hallucination pattern (CLAUDE.md example text → false facts) and reference-material mislabeling. "A skipped segment is better than an invented fact."
   - Evidence: their `src/agent/prompt.ts:257` ("Updates may be a no-op… do not edit files. Say that the wiki is already current"), plus docs-impact-plan (`:246`) and soft diff budget (`:253`). Our `hook/context_presenter.rb:72-87` grants no such permission — it instructs "Extract facts… then call `memory.store_extraction`" unconditionally.
   - Complements #98 (OKF study's four-gate reference mint test) — both are prompt-side anti-hallucination guards on the same SessionStart prompt.
@@ -38,7 +38,7 @@ OpenWiki is the same mission approached from the opposite direction: the LLM aut
   - Convergence: the same-day OKF study independently filed this mechanism as its #97 (corrective re-prompt errors + loss-refusing guards) — two studies, one feature; implement together.
   - Effort: Medium (response gains advisory `warnings: []` + `reclassified: N`; run BareConclusionDetector on incoming decision/convention facts at the border; TextSummary + specs; compact mode may omit).
 
-- [ ] **103. User-authored extraction brief (their INSTRUCTIONS.md pattern)** ⭐
+- [x] **103. (Dropped 2026-12-28: Claude does not act on the prompt this refines) User-authored extraction brief (their INSTRUCTIONS.md pattern)** ⭐
   - Value: A steering surface for distillation *before* corpus damage instead of reject-churn after — one brief line ("the scope-system text in CLAUDE.md is an example, not a claim") would have prevented the 27-fact misattribution incident. Read-always, write-never.
   - Evidence: their README:163-167 + `prompt.ts:283-284, 445-446` — injected into every run as "Wiki brief", never machine-edited, excluded from generated listings.
   - Effort: Small (`ContextPresenter` reads `.claude/memory_instructions.md` / `~/.claude/memory_instructions.md` into an "Extraction brief" block when present; no file → no block; document + template in init).

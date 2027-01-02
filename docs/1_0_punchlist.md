@@ -15,6 +15,65 @@ marketing.* Today the dashboard tells that story in pieces but not as a
 headline. Each item below closes a specific gap that prevents that headline
 from existing.
 
+## Current plan (2026-12-30)
+
+This section supersedes the milestones below, which are kept as history.
+
+**Why it changed.** A survey of the maintainer's own databases found the pipeline
+failing end to end:
+
+- About 17% of active stack facts matched the repository they described (22 of
+  130, checked against root manifests and file types).
+- 2% of facts injected at session start (78 of 3,653) were decisions,
+  conventions, or architecture.
+- Claude acted on the extraction prompt in 0 of 78 sessions that showed it.
+- The benchmarks score retrieval over handwritten facts, so none of this showed.
+
+Published work points the same way, with limits: none of it tests Claude Code's
+own memory. Verbatim retrieval beat extracted facts 67% to 45% on LongMemEval-S
+([arXiv 2601.00821](https://arxiv.org/abs/2601.00821), chat data). On real coding
+tasks, four memory systems failed to beat no memory in 11 of 12 pairings
+([arXiv 2609.23570](https://arxiv.org/abs/2609.23570)).
+
+**What the replay evaluation found.** 40 questions from 20 real sessions, each
+condition added to `CLAUDE.md` and Claude Code's own memory
+([full report](evals/replay_2026-12.md)):
+
+| Added | Correct of 40 |
+|---|---|
+| Nothing | 16 |
+| claude_memory as installed | 17 |
+| claude_memory, backfilled from the same sessions | 27 |
+| Claude Code's raw transcripts | 34 |
+| Conversation history, as text files | 37 |
+
+- As installed, claude_memory adds nothing measurable.
+- History beats backfilled facts. Much of that gap is a search bug: `memory.recall`
+  found the saved answer for 9 of 21 questions, where one index entry per fact
+  finds 20.
+- Raw transcripts do nearly as well, at 2.3 times the tokens. For recent work
+  claude_memory is a convenience. Its real addition is history past the 30 days
+  Claude Code keeps by default.
+
+| Step | Work | Done when |
+|---|---|---|
+| 0.14.1 (done) | Stop regex extraction, inject by predicate, keep conversation text | Sessions receive no guessed facts |
+| 0.14.3 | Search facts one by one instead of by saved batch | `facts` improves when round 2 is rerun |
+| 0.15.0 | Conversation history as text files, a pointer to them at session start, and a backfill of existing transcripts on install | Unprompted, real sessions use it, and it keeps its lead on new questions |
+| 0.16.0 | Import Claude Code's own notes; evidence links, contradiction checks, provenance and authority (#13) | Each one improves the evaluation or is dropped |
+| 1.0.0 | Stable release | It beats the `CLAUDE.md` plus own-memory baseline on questions not used during development |
+
+If the last condition fails, the project narrows to history search and auditing.
+
+**Dropped:** #101 and #103 in `improvements.md`, which refine a prompt Claude does
+not act on. **Paused:** #15, the observation layer, and new dashboard or telemetry
+work.
+
+**Reopened:** the 0/10 result in #4 was put down to the harness. Injection by text
+search may also have caused it, so rerun it in the replay evaluation.
+
+---
+
 ## What 1.0 commits to
 
 Not "feature complete" — semver commitment. Once we ship 1.0:
