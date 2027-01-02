@@ -4,9 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
+Theme: **Claude can look up what you discussed before.** No schema changes.
+
+### Upgrade Notes
+
+- **Nothing to set up.** Past sessions are imported a few at a time as you start new ones. To import them all now, run `claude-memory history --import` in each project.
+- **Conversations are kept as text files** in `.claude/claude_memory/history`, until you delete them. To turn this off, set `CLAUDE_MEMORY_NO_HISTORY=1`.
+
 ### Added
 
-- **Claude can search your past conversations.** What you and Claude said in each session is saved as a text file in `.claude/claude_memory/history`, and each new session is told where to look. In the replay evaluation, this took correct answers about past work from 16 to 37 of 40 ([report](docs/evals/replay_2026-12.md)). That test granted access to the files and used questions written from them, so expect less in daily use.
+- **Claude can search your past conversations.** What you and Claude said in each session is saved as a text file in `.claude/claude_memory/history`, and each new session is told where to look. On 40 questions about real past work, Claude answered 38 correctly, against 15 with `CLAUDE.md` and its own memory alone ([report](docs/evals/replay_2026-12.md)). The questions were written from conversations the history holds, so this measures recall of things that were said, not of everything you might ask.
   - Past sessions are imported a few at a time when a session starts, from Claude Code's transcripts and, for sessions it has since deleted, from the memory database.
   - Tool output, credentials, messages tagged `<private>` with their replies, and scripted sessions are left out.
   - The folder ignores itself in git, only you can read it, and ordinary project searches skip it.

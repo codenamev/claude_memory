@@ -19,6 +19,12 @@ RSpec.describe "Replay evaluation" do
       expect(described_class.parse(out, "", ok)).to have_attributes(text: "yes", cost: 0.5, tokens: 11, error: nil)
     end
 
+    it "reads the answer and tool calls from a stream" do
+      out = [{type: "system"}, {type: "assistant", message: {content: [{type: "tool_use", name: "Grep", input: {path: "x"}}]}},
+        {type: "result", result: "yes", total_cost_usd: 0.1, num_turns: 1, is_error: false}].map { |e| JSON.generate(e) }.join("\n")
+      expect(described_class.parse(out, "", ok)).to have_attributes(text: "yes", tools: ['Grep {"path":"x"}'], error: nil)
+    end
+
     it "reports failures instead of treating them as answers" do
       expect(described_class.parse(JSON.generate(is_error: true, subtype: "error_max_budget"), "", ok).error).to eq("error_max_budget")
       expect(described_class.parse("not json", "boom", ok).error).to eq("boom")
@@ -48,7 +54,7 @@ RSpec.describe "Replay evaluation" do
         conversation: "User: Ship on Tuesday, because support is staffed.")
       questions = [{"question" => "a", "evidence" => "ship on tuesday"}, {"question" => "b", "evidence" => "ship on Friday"}]
       allow(Replay::Claude).to receive(:ask)
-        .and_return(Replay::Claude::Reply.new("", {"questions" => questions}, 0.1, 0, 1, nil))
+        .and_return(Replay::Claude::Reply.new(text: "", structured: {"questions" => questions}, cost: 0.1, tokens: 0, turns: 1, error: nil))
 
       kept, cost = described_class.new(model: "m", dir: dir).for(session, count: 5)
       expect(kept.map { |q| q["question"] }).to eq(["a"])
@@ -73,6 +79,13 @@ RSpec.describe "Replay evaluation" do
       expect(others.values.map { |args| args.first(native.size) }).to all(eq(native))
       expect(others.values_at("history", "raw", "scale", "holdout").join).not_to include("mcpServers")
       expect(others["facts"].join).not_to include(File.join(dir, "history"))
+    end
+
+    it "does not mention memory to the product condition, and gives it its own hook" do
+      args = arms.args("product").join(" ")
+      expect(args).to include("hook context")
+      expect(args).not_to include("append-system-prompt")
+      expect(arms.dir("product")).to end_with("/installed")
     end
 
     it "hides only the question's own session in the holdout" do

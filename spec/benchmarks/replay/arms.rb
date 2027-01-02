@@ -7,7 +7,7 @@ module Replay
   # Prepares, for one project, the isolated workspaces each condition runs in.
   # Everything is copied: the real repository, notes, and databases are only read.
   class Arms
-    NAMES = %w[none native memory history facts raw tool scale holdout].freeze
+    NAMES = %w[none native memory history facts raw tool scale holdout product].freeze
     MEMORY_FILES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude", ".mcp.json"].freeze
     # Evaluate the working tree, not the installed gem.
     ROOT = File.expand_path("../../..", __dir__)
@@ -37,19 +37,22 @@ module Replay
       copy_notes
       prepare_memory if arms.include?("memory")
       prepare_facts if arms.include?("facts")
+      prepare_product if arms.include?("product")
       write_history("history", @sessions)
       write_history("scale", @pool)
       copy_transcripts if arms.include?("raw")
       self
     end
 
-    def dir(arm) = path((arm == "none") ? "bare" : "full")
+    def dir(arm) = path({"none" => "bare", "product" => "installed"}.fetch(arm, "full"))
 
     # @param question [Hash, nil] needed by "holdout", which hides its session
     # @return [Array<String>] CLI flags for the condition
     def args(arm, question = nil)
       tools = ["--tools", Claude::READ_ONLY_TOOLS]
       return tools + ["--safe-mode"] if arm == "none"
+
+      return tools + installed if arm == "product"
 
       tools + native + extra(arm, question)
     end
@@ -93,6 +96,45 @@ module Replay
       env = {CLAUDE_PROJECT_DIR: path(project), CLAUDE_CONFIG_DIR: path(config)}
       env[:CLAUDE_MEMORY_EMBEDDING_PROVIDER] = "fastembed" if project == "backfilled"
       mcp("memory", command: RbConfig.ruby, args: ["-I", File.join(ROOT, "lib"), File.join(ROOT, "exe/claude-memory"), "serve-mcp"], env: env)
+    end
+
+    # The product as a user has it: its own hook, import, and tools, and nothing
+    # in the prompt about memory.
+    def installed
+      hook = "CLAUDE_CONFIG_DIR=#{path("installed-config")} BUNDLE_GEMFILE=#{ROOT}/Gemfile " \
+        "#{RbConfig.ruby} -I#{ROOT}/lib #{ROOT}/exe/claude-memory hook context"
+      settings = {autoMemoryEnabled: true, autoMemoryDirectory: path("notes"),
+                  hooks: {SessionStart: [{hooks: [{type: "command", command: hook}]}]}}
+      env = {CLAUDE_PROJECT_DIR: path("installed"), CLAUDE_CONFIG_DIR: path("installed-config")}
+      ["--setting-sources", "project", "--settings", JSON.generate(settings), "--add-dir", path("notes")] +
+        mcp("memory", command: RbConfig.ruby, args: ["-I", "#{ROOT}/lib", "#{ROOT}/exe/claude-memory", "serve-mcp"], env: env)
+    end
+
+    # Imports the frozen sessions the way a first run would: transcripts for those
+    # Claude Code still has, the database for the rest.
+    def prepare_product
+      clone("installed") { |dir| FileUtils.rm_f(Dir[File.join(dir, GENERATED)]) }
+      FileUtils.mkdir_p([path("installed/.claude"), path("installed-config"), path("transcripts")])
+      copy_database(File.join(@project_path, ".claude/memory.sqlite3"), path("installed/.claude/memory.sqlite3"))
+      copy_database(File.join(@config_dir, "memory.sqlite3"), path("installed-config/memory.sqlite3"))
+
+      store = ClaudeMemory::Store::SQLiteStore.new(path("installed/.claude/memory.sqlite3"))
+      known = @sessions.map(&:id)
+      unknown = store.content_items.exclude(session_id: nil).exclude(session_id: known)
+      store.content_items.where(id: unknown.select(:id)).update(source: "left_out_of_evaluation")
+      @sessions.reject { |s| s.deleted }.each { |s| File.write(path("transcripts/#{s.id}.jsonl"), s.raw) }
+      archive = ClaudeMemory::History::Archive.for_database(store.db_path)
+      ClaudeMemory::History::Recorder.new(archive).backfill(transcript_dirs: [path("transcripts")], store: store)
+      store.close
+    end
+
+    def copy_database(from, to)
+      return unless File.exist?(from)
+
+      system("sqlite3", from, ".backup '#{to}'", exception: true)
+      store = ClaudeMemory::Store::SQLiteStore.new(to)
+      ClaudeMemory::Sweep::Sweeper.new(store).run!
+      store.close
     end
 
     def prepare_memory
