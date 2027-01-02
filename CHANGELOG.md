@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`reject`, `ratify` and `explain` find a fact whose short id is all digits.** About 1 in 43 short ids has no letters, and those were read as row numbers, so the fact was reported as not found. `memory.explain` had the same problem.
+- `memory.explain` shows the observations a fact came from when you look it up by short id, not only by row number.
+
 ## [0.15.0] - 2027-01-01
 
 Theme: **Claude can look up what you discussed before.** No schema changes.

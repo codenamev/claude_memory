@@ -48,16 +48,6 @@ module ClaudeMemory
           .first
       end
 
-      # Find single fact by docid with entity join
-      # @param store [SQLiteStore] Database store
-      # @param docid [String] 8-character docid
-      # @return [Hash, nil] Fact row or nil
-      def self.find_fact_by_docid(store, docid)
-        build_facts_dataset(store)
-          .where(Sequel[:facts][:docid] => docid)
-          .first
-      end
-
       # Find receipts for a single fact
       # @param store [SQLiteStore] Database store
       # @param fact_id [Integer] Fact ID

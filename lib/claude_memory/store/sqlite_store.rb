@@ -389,6 +389,22 @@ module ClaudeMemory
         facts.where(docid: docid).first
       end
 
+      # Turn what a person or a tool passed in (a row id or a docid) into a row id.
+      # Strings are tried as a docid first: docids are 8 hex characters, so about
+      # 1 in 43 is all digits and looks just like a row id. An Integer is always
+      # a row id. A row id is returned as given, without checking that it exists.
+      # @param identifier [Integer, String] fact row id or docid
+      # @return [Integer, nil] nil when it is neither a known docid nor a number
+      def resolve_fact_id(identifier)
+        return identifier if identifier.is_a?(Integer)
+
+        str = identifier.to_s
+        row = find_fact_by_docid(str)
+        return row[:id] if row
+
+        str.to_i if str.match?(/\A\d+\z/)
+      end
+
       # Selectively update one or more fields on a fact.
       # Only provided (non-nil) keyword arguments are written. Setting scope
       # to "global" automatically clears project_path.

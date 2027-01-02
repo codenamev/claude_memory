@@ -11,9 +11,6 @@ module ClaudeMemory
           return 1
         end
 
-        # Accept integer IDs or 8-char docid strings
-        fact_ref = identifier.match?(/\A\d+\z/) ? identifier.to_i : identifier
-
         opts = parse_options(args[1..] || [], {scope: "project"}) do |o|
           OptionParser.new do |parser|
             parser.on("--scope SCOPE", "Scope: project or global") { |v| o[:scope] = v }
@@ -24,7 +21,7 @@ module ClaudeMemory
         manager = ClaudeMemory::Store::StoreManager.new
         recall = ClaudeMemory::Recall.new(manager)
 
-        explanation = recall.explain(fact_ref, scope: opts[:scope])
+        explanation = recall.explain(identifier, scope: opts[:scope])
         if explanation.is_a?(ClaudeMemory::Core::NullExplanation)
           stderr.puts "Fact #{identifier} not found in #{opts[:scope]} database."
           manager.close

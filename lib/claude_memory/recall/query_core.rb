@@ -151,16 +151,6 @@ module ClaudeMemory
 
       # Explain / fact lookup helpers
 
-      def resolve_fact_identifier(store, identifier)
-        return identifier if identifier.is_a?(Integer)
-
-        str = identifier.to_s
-        return str.to_i if str.match?(/\A\d+\z/)
-
-        fact = Core::FactQueryBuilder.find_fact_by_docid(store, str)
-        fact ? fact[:id] : nil
-      end
-
       def explain_from_store(store, fact_id)
         fact = Core::FactQueryBuilder.find_fact(store, fact_id)
         return Core::NullExplanation.new unless fact
