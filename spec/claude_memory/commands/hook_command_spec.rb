@@ -265,7 +265,8 @@ RSpec.describe ClaudeMemory::Commands::HookCommand do
           global_db_path: empty_global,
           project_db_path: db_path,
           project_dir: tmpdir,
-          claude_config_dir: File.join(tmpdir, "claude_config")
+          claude_config_dir: File.join(tmpdir, "claude_config"),
+          history_enabled?: false
         )
         allow(ClaudeMemory::Configuration).to receive(:new).and_return(config)
 
@@ -577,6 +578,47 @@ RSpec.describe ClaudeMemory::Commands::HookCommand do
       exit_code = command.call(["ingest", "--db", db_path, "--async"])
 
       expect(exit_code).to eq(ClaudeMemory::Hook::ExitCodes::ERROR)
+    end
+  end
+
+  describe "choosing the project database" do
+    let(:repo) { File.realpath(Dir.mktmpdir) }
+    let(:transcript) { File.join(repo, "t.jsonl").tap { |path| File.write(path, "{}\n") } }
+
+    after { FileUtils.remove_entry(repo) }
+
+    def ingest_from(dir)
+      env = ENV.to_h.merge("CLAUDE_CONFIG_DIR" => File.join(repo, "config")).except("CLAUDE_PROJECT_DIR")
+      stub_const("ENV", env)
+      stdin.string = JSON.generate("session_id" => "s", "transcript_path" => transcript)
+      Dir.chdir(dir) { command.call(["ingest"]) }
+    end
+
+    it "starts remembering in a repository that was never set up, and keeps the database out of git" do
+      system("git", "-C", repo, "init", "-q")
+      expect(ingest_from(repo)).to eq(ClaudeMemory::Hook::ExitCodes::SUCCESS)
+
+      expect(File).to exist(File.join(repo, ".claude", "memory.sqlite3"))
+      expect(`git -C #{repo} status --porcelain`).not_to include(".claude")
+    end
+
+    it "uses the repository's database from a subfolder or worktree, and creates none there" do
+      system("git", "-C", repo, "init", "-q")
+      system("git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x")
+      worktree = File.join(repo, "wt")
+      system("git", "-C", repo, "worktree", "add", "-q", worktree, err: File::NULL)
+      subfolder = File.join(repo, "app").tap { |dir| FileUtils.mkdir_p(dir) }
+
+      [worktree, subfolder].each do |dir|
+        ingest_from(dir)
+        expect(File).not_to exist(File.join(dir, ".claude", "memory.sqlite3"))
+      end
+      expect(File).to exist(File.join(repo, ".claude", "memory.sqlite3"))
+    end
+
+    it "does NOT create anything in a folder that is not a repository" do
+      ingest_from(repo)
+      expect(File).not_to exist(File.join(repo, ".claude"))
     end
   end
 end

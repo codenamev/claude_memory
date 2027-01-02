@@ -76,6 +76,7 @@ require_relative "claude_memory/commands/compact_command"
 require_relative "claude_memory/commands/export_command"
 require_relative "claude_memory/commands/git_lfs_command"
 require_relative "claude_memory/commands/redact_command"
+require_relative "claude_memory/commands/history_command"
 require_relative "claude_memory/commands/install_skill_command"
 require_relative "claude_memory/commands/completion_command"
 require_relative "claude_memory/commands/embeddings_command"
@@ -169,6 +170,10 @@ require_relative "claude_memory/ingest/tool_filter"
 require_relative "claude_memory/ingest/ingester"
 require_relative "claude_memory/ingest/transcript_reader"
 require_relative "claude_memory/ingest/conversation_text"
+require_relative "claude_memory/history/conversation"
+require_relative "claude_memory/history/archive"
+require_relative "claude_memory/history/recorder"
+require_relative "claude_memory/history/access"
 require_relative "claude_memory/activity_log"
 require_relative "claude_memory/logging/logger"
 require_relative "claude_memory/infrastructure/file_system"
@@ -211,7 +216,7 @@ module ClaudeMemory
     Configuration.new(env).global_db_path
   end
 
-  def self.project_db_path(project_path = Dir.pwd)
+  def self.project_db_path(project_path = nil)
     Configuration.new.project_db_path(project_path)
   end
 

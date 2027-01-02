@@ -6,7 +6,9 @@ require "time"
 module Replay
   # Finds past interactive Claude Code sessions and reads their conversation.
   class Sessions
-    Session = Data.define(:id, :raw, :project_path, :date, :conversation)
+    Session = Data.define(:id, :raw, :project_path, :date, :conversation, :deleted) do
+      def initialize(deleted: false, **rest) = super
+    end
 
     MIN_USER_TURNS = 5
     TIMESTAMP = /"timestamp":"([^"]+)"/
@@ -28,7 +30,35 @@ module Replay
         .sort_by(&:date).reverse
     end
 
+    # Sessions whose transcript Claude Code has deleted, read from the
+    # claude_memory databases that still hold them.
+    # @return [Array<Session>] newest first
+    def deleted
+      live = Dir[File.join(@root, "*", "*.jsonl")].map { |path| File.basename(path, ".jsonl") }
+      Dir[File.expand_path("~/src/*/.claude/memory.sqlite3")].flat_map { |path| stored(path, live) }
+        .select { |session| settled?(session) }.sort_by(&:date).reverse
+    end
+
     private
+
+    def stored(db_path, live)
+      project_path = File.dirname(db_path, 2)
+      return [] unless File.exist?(File.join(project_path, ".git"))
+
+      store = ClaudeMemory::Store::SQLiteStore.new(db_path)
+      items = store.content_items.where(source: "claude_code").exclude(session_id: nil)
+      (items.select_group(:session_id).select_map(:session_id) - live).filter_map do |id|
+        raw = items.where(session_id: id).order(:id).select_map(:raw_text).join("\n")
+        reader = ClaudeMemory::History::Conversation.new
+        conversation = reader.read(raw)
+        date = raw.scan(TIMESTAMP).flatten.max
+        next if reader.headless || date.nil? || conversation.scan(/^User: /).size < MIN_USER_TURNS
+
+        Session.new(id: id, raw: raw, project_path: project_path, date: date, conversation: conversation, deleted: true)
+      end
+    ensure
+      store&.close
+    end
 
     def settled?(session)
       now = @cutoff ? Time.parse(@cutoff) : Time.now

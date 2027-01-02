@@ -23,6 +23,12 @@ RSpec.configure do |config|
     ].each { |var| ENV.delete(var) }
   end
 
+  # git exports these to its hooks, and they outrank `git -C`. Without this, specs
+  # that create repositories would act on this one when run by the pre-commit hook.
+  config.before(:suite) do
+    ENV.keys.grep(/\AGIT_(?:DIR|INDEX_FILE|WORK_TREE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY)\z/).each { |name| ENV.delete(name) }
+  end
+
   # Several specs point HOME at a tmpdir and then ENV.delete("HOME") instead of
   # restoring it. With HOME unset, Dir.home falls back to the login name, which
   # under launchd/cron resolves to /var/root, so later specs that write under

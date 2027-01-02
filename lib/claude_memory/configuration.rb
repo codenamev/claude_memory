@@ -37,6 +37,17 @@ module ClaudeMemory
       git_main_repo_root(base) || base
     end
 
+    # Conversation history can be turned off with CLAUDE_MEMORY_NO_HISTORY=1.
+    def history_enabled? = !%w[1 true].include?(env["CLAUDE_MEMORY_NO_HISTORY"])
+
+    # @return [String] folder a session started in, which limits what it can read
+    def session_dir = env["CLAUDE_PROJECT_DIR"] || Dir.pwd
+
+    # @return [String] where Claude Code keeps this project's transcripts
+    def transcript_dir
+      File.join(claude_config_dir, "projects", project_dir.gsub(/[^A-Za-z0-9]/, "-"))
+    end
+
     # @return [String] Claude config directory (default: ~/.claude)
     def claude_config_dir
       env["CLAUDE_CONFIG_DIR"] || File.join(home_dir, ".claude")

@@ -167,7 +167,7 @@ Ingest records transcripts and nothing more. Facts are written by Claude or by a
   - Each command is a separate class (HelpCommand, DoctorCommand, etc.)
   - All commands inherit from BaseCommand
   - Dependency injection for I/O (stdout, stderr, stdin)
-  - 41 commands total, each focused on single responsibility
+  - 42 commands total, each focused on single responsibility
 
 - **`Configuration`**: Centralized ENV access (`configuration.rb`)
   - Single source of truth for paths and environment variables
@@ -218,6 +218,12 @@ Ingest records transcripts and nothing more. Facts are written by Claude or by a
   - `ReferenceMaterialDetector`: classifies "X is a plugin/library/tool" templates, LOC counts, "by Firstname Lastname" attributions as reference material. Runs in `ManagementHandlers#store_extraction` so mislabeling can't persist
   - `BareConclusionDetector` (0.11.0+): production-side mirror of the SessionStart prompt's reason-clause requirement. Pure function — flags `decision` / `convention` facts whose object lacks a reason-clause signal ("because", "so that", "to avoid", etc.). Powers the `quality_score` metric on the Trust panel and the digest's Quality section.
   - SessionStart distillation prompt enforces reason clauses ("because…", "so that…") for `decision` and `convention` predicates — bare conclusions are explicitly disallowed
+
+- **`History`**: Past conversations as text files Claude can search (`history/`)
+  - `Conversation`: transcript records to dated text, without tool output, credentials, private turns, or harness notices
+  - `Archive`: the files in `.claude/claude_memory/history`. They live in the project because Claude Code blocks reads outside it. `.gitignore` in the parent hides them from git and project-wide Grep; `.ignore` in the folder makes them visible when Grep is given the folder. Both are needed
+  - `Recorder`: appends the current session on every ingest, and backfills old ones from transcripts or `content_items`
+  - `Access`: the SessionStart section. Mirrors the files by hard link when a session starts in a worktree or subfolder
 
 - **`Resolve`**: Truth maintenance and conflict resolution (`resolve/`)
   - Determines equivalence, supersession, or conflicts
@@ -345,7 +351,7 @@ Also update `SECTION_MAP` if the predicate should appear in a specific snapshot 
 
 - `lib/claude_memory.rb`: Main module, requires, database path helpers
 - `lib/claude_memory/cli.rb`: Thin command router (41 lines)
-- `lib/claude_memory/commands/`: Individual command classes (41 commands)
+- `lib/claude_memory/commands/`: Individual command classes (42 commands)
 - `lib/claude_memory/configuration.rb`: Centralized configuration and ENV access
 - `lib/claude_memory/domain/`: Domain models (Fact, Entity, Provenance, Conflict)
 - `lib/claude_memory/core/`: Value objects and null objects
