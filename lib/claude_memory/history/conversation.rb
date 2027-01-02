@@ -12,8 +12,6 @@ module ClaudeMemory
       # A tagged message is left out together with the reply to it.
       PRIVATE_TAGS = /<(?:private|no-memory|#{ClaudeMemory::SELF_CONTEXT_MARKER})>/
       HEADLESS = "sdk-cli"
-      # Notices from the harness that older transcripts do not label as such.
-      NOTICES = /\AUser: (?:<(?:task-notification|agent-message|system-reminder|local-command|bash-stdout|bash-stderr|command-)|Another Claude session sent|\[SYSTEM NOTIFICATION|\[Request interrupted)/
       # Stored transcripts older than 30 days have been reduced to this form.
       EXTRACTED = /\A(?:User|Claude): /
 
@@ -50,7 +48,7 @@ module ClaudeMemory
 
         @headless ||= record["entrypoint"] == HEADLESS
         spoken = Ingest::ConversationText.from_record(record)
-        return if spoken.nil? || machine_written?(record, spoken) || repeated?(record)
+        return if spoken.nil? || Ingest::ConversationText.machine_written?(record, spoken) || repeated?(record)
 
         @private = spoken.match?(PRIVATE_TAGS) if spoken.start_with?("User: ")
         return if @private
@@ -59,12 +57,6 @@ module ClaudeMemory
         "#{heading(record["timestamp"])}#{text}\n\n" unless text.empty?
       rescue JSON::ParserError
         nil # A damaged record. Keeping raw JSON would make the file hard to search.
-      end
-
-      # Notices from the harness arrive as user messages.
-      def machine_written?(record, spoken)
-        origin = record["origin"]
-        spoken.match?(NOTICES) || (origin.is_a?(Hash) && !["human", nil].include?(origin["kind"]))
       end
 
       # Stored transcripts can overlap.

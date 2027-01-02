@@ -11,6 +11,8 @@ module ClaudeMemory
     # worse than keeping an unreadable line.
     module ConversationText
       SPEAKERS = {"user" => "User", "assistant" => "Claude"}.freeze
+      # Notices from the harness that older transcripts do not label as such.
+      NOTICES = /\AUser: (?:<(?:task-notification|agent-message|system-reminder|local-command|bash-stdout|bash-stderr|command-)|Another Claude session sent|\[SYSTEM NOTIFICATION|\[Request interrupted)/
 
       module_function
 
@@ -37,6 +39,12 @@ module ClaudeMemory
 
         text = message_text(record["message"])
         text.empty? ? nil : "#{speaker}: #{text}"
+      end
+
+      # Notices from the harness arrive as user messages.
+      def machine_written?(record, spoken)
+        origin = record["origin"]
+        spoken.match?(NOTICES) || (origin.is_a?(Hash) && !["human", nil].include?(origin["kind"]))
       end
 
       # A prompt typed while Claude was working is stored as an attachment.

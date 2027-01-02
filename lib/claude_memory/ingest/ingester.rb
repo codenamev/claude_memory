@@ -59,8 +59,11 @@ module ClaudeMemory
         delta, new_offset = TranscriptReader.read_delta(transcript_path, current_offset)
         return nil if delta.nil?
 
-        # Skip entire delta if session exclusion markers are present
-        if session_excluded?(delta)
+        delta = PrivateTurn.drop_rest(delta, path: transcript_path, offset: current_offset, tags: EXCLUSION_TAGS)
+
+        # Skip entire delta if session exclusion markers are present, or if it
+        # only held the rest of a private turn
+        if delta.empty? || session_excluded?(delta)
           # Advance cursor so we don't re-check this content
           @store.update_delta_cursor(session_id, transcript_path, new_offset)
           return :excluded
