@@ -34,6 +34,8 @@ module ClaudeMemory
           project_path: project_path
         )
 
+        record_history(transcript_path, session_id)
+
         log_activity("hook_ingest",
           status: (result[:status] == :ingested) ? "success" : "skipped",
           session_id: session_id, t0: t0,
@@ -42,6 +44,8 @@ module ClaudeMemory
 
         result
       rescue Ingest::TranscriptReader::FileNotFoundError => e
+        # A new session has no transcript yet, which leaves time to import old ones.
+        backfill_history(transcript_path)
         log_activity("hook_ingest", status: "skipped", session_id: session_id, t0: t0,
           details: {reason: "transcript_not_found"})
         {status: :skipped, reason: "transcript_not_found", message: e.message}
@@ -67,6 +71,28 @@ module ClaudeMemory
       # Sweep-derived staleness data. Skips silently if the sweep was given a
       # store-only handler (no manager); the cross-DB refresher requires the
       # manager because project events can touch global facts and vice versa.
+      BACKFILL_SECONDS = 3
+
+      def record_history(transcript_path, session_id)
+        with_history { |recorder| recorder.record(transcript_path, session_id: session_id) }
+      end
+
+      def backfill_history(transcript_path)
+        with_history do |recorder|
+          recorder.backfill(transcript_dirs: [File.dirname(transcript_path), @config.transcript_dir],
+            store: @store, seconds: BACKFILL_SECONDS)
+        end
+      end
+
+      # History must never stop a session from being ingested.
+      def with_history
+        archive = History::Archive.for_database(@store.db_path) if @config.history_enabled?
+        yield History::Recorder.new(archive) if archive
+      rescue SystemCallError, IOError, Sequel::DatabaseError, Extralite::Error => e
+        ClaudeMemory.logger.warn("history not recorded: #{e.class} #{e.message}")
+        nil
+      end
+
       # Every session sweeps the global database, so one that finds it busy can
       # leave the work to the next.
       def sweep_global(budget)

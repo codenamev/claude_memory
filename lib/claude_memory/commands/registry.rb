@@ -33,6 +33,7 @@ module ClaudeMemory
         "compact" => {class: CompactCommand, description: "Compact databases"},
         "export" => {class: ExportCommand, description: "Export facts to JSON"},
         "git-lfs" => {class: GitLfsCommand, description: "Removed: explains why the database must stay out of git"},
+        "history" => {class: HistoryCommand, description: "Show saved conversations and import past sessions"},
         "redact" => {class: RedactCommand, description: "Remove credentials saved in the databases"},
         "install-skill" => {class: InstallSkillCommand, description: "Install agent skills"},
         "completion" => {class: CompletionCommand, description: "Generate shell completions"},

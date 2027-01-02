@@ -55,7 +55,7 @@ module ClaudeMemory
       private
 
       def execute_sync(subcommand, payload, opts)
-        store = ClaudeMemory::Store::SQLiteStore.new(opts[:db])
+        store = open_store(opts[:db])
         handler = ClaudeMemory::Hook::Handler.new(store, global_db_path: opts[:global_db])
 
         exit_code = case subcommand
@@ -73,6 +73,17 @@ module ClaudeMemory
 
         store.close
         exit_code
+      end
+
+      # Starts remembering in a repository that has no database yet. Elsewhere a
+      # missing .claude folder means the user has not set up memory there.
+      def open_store(db_path)
+        created = !File.exist?(db_path)
+        folder = File.dirname(db_path)
+        privacy = ClaudeMemory::Infrastructure::GitPrivacy.new(db_path)
+        FileUtils.mkdir_p(folder) if !File.directory?(folder) && File.exist?(File.join(File.dirname(folder), ".git"))
+
+        ClaudeMemory::Store::SQLiteStore.new(db_path).tap { privacy.protect! if created }
       end
 
       def run_async(subcommand, payload, opts)
@@ -95,7 +106,7 @@ module ClaudeMemory
           $stdout.reopen(File::NULL, "w")
           $stderr.reopen(File::NULL, "w")
 
-          store = ClaudeMemory::Store::SQLiteStore.new(opts[:db])
+          store = open_store(opts[:db])
           handler = ClaudeMemory::Hook::Handler.new(store, global_db_path: opts[:global_db])
 
           case subcommand

@@ -33,9 +33,10 @@ module ClaudeMemory
       attr_reader :emitted_fact_ids, :emitted_subjects, :emitted_facts_by_scope,
         :emitted_observation_count
 
-      def initialize(manager, source: nil, stale_threshold_days: nil)
+      def initialize(manager, source: nil, stale_threshold_days: nil, config: Configuration.new)
         @manager = manager
         @source = source
+        @config = config
         @stale_threshold_days = stale_threshold_days
         @emitted_fact_ids = []
         @emitted_subjects = []
@@ -51,6 +52,9 @@ module ClaudeMemory
         sections = SECTIONS.filter_map do |title, predicates|
           ContextPresenter.section(title, fetch(predicates))
         end
+
+        history = fetch_history
+        sections << history if history
 
         # The episodic observation log. Newest-first; only 🔴 carries a marker.
         observations = fetch_observations(MAX_OBSERVATIONS)
@@ -133,6 +137,17 @@ module ClaudeMemory
       rescue => e
         ClaudeMemory.logger.warn("ContextInjector#fetch_promotion_candidates failed: #{e.message}")
         []
+      end
+
+      def fetch_history
+        store = @manager.project_store
+        return unless store && @config.history_enabled?
+
+        archive = History::Archive.for_database(store.db_path)
+        History::Access.new(archive, session_dir: @config.session_dir).section if archive
+      rescue SystemCallError => e
+        ClaudeMemory.logger.warn("ContextInjector#fetch_history failed: #{e.message}")
+        nil
       end
 
       def fetch_observations(limit)

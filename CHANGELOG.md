@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Claude can search your past conversations.** What you and Claude said in each session is saved as a text file in `.claude/claude_memory/history`, and each new session is told where to look. In the replay evaluation, this took correct answers about past work from 16 to 37 of 40 ([report](docs/evals/replay_2026-12.md)). That test granted access to the files and used questions written from them, so expect less in daily use.
+  - Past sessions are imported a few at a time when a session starts, from Claude Code's transcripts and, for sessions it has since deleted, from the memory database.
+  - Tool output, credentials, messages tagged `<private>` with their replies, and scripted sessions are left out.
+  - The folder ignores itself in git, only you can read it, and ordinary project searches skip it.
+  - It also works in git worktrees and subfolders.
+- `claude-memory history` shows what is saved, and `--import` imports every past session at once. Set `CLAUDE_MEMORY_NO_HISTORY=1` to turn history off.
+- **Memory starts by itself in a git repository that was never set up.** Hooks used to fail silently until `claude-memory init` created the `.claude` folder.
+
+### Fixed
+
+- **Hooks use the repository's database from a worktree or subfolder.** 0.14.0 fixed this for the CLI and the MCP server, but hooks still used the current folder.
+- **Several hooks can open a new database at once.** Claude Code runs a session's hooks in parallel, and in a new project all but one could fail while the database was being set up.
+
 ## [0.14.4] - 2026-12-30
 
 **Privacy release. Please upgrade, then run `claude-memory redact`.** No schema changes.

@@ -249,6 +249,15 @@ Plus: **staleness detection** (`claude-memory stats --stale`) lists active
 facts that haven't been recalled in N days, so you can prune dead weight
 explicitly. The dashboard's Trust → Needs review panel surfaces the count.
 
+## Conversation History
+
+ClaudeMemory saves what you and Claude said in each session as a text file in `.claude/claude_memory/history`, and tells each new session where to look. Claude can then answer questions such as "why did we cap the retries?" months later, after Claude Code has deleted its own transcript.
+
+- Past sessions are imported a few at a time. Run `claude-memory history --import` to import them all now, or `claude-memory history` to see what is saved.
+- Tool output and credentials are left out. So is a message tagged `<private>`, with its reply.
+- The folder keeps itself out of git, and only you can read it. Files are kept until you delete them.
+- Set `CLAUDE_MEMORY_NO_HISTORY=1` to turn it off.
+
 ## Privacy Control
 
 Exclude sensitive data from memory using privacy tags:
