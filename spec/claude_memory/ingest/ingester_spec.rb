@@ -228,6 +228,64 @@ RSpec.describe ClaudeMemory::Ingest::Ingester do
         expect(cursor).to be > 0
       end
 
+      context "when a hook runs between a private message and its reply" do
+        def say(speaker, text, **extra)
+          record = {type: speaker, message: {role: speaker, content: text}, **extra}
+          File.open(transcript_path, "a") { |file| file.puts(JSON.generate(record)) }
+        end
+
+        def ingest
+          ingester.ingest(source: "test", session_id: "sess-123", transcript_path: transcript_path)
+        end
+
+        def stored = store.content_items.select_map(:raw_text).join
+
+        %w[private no-memory].each do |tag|
+          it "leaves out the reply to a <#{tag}> message" do
+            say("user", "<#{tag}>my diagnosis</#{tag}>")
+            ingest
+            say("assistant", "About your diagnosis")
+
+            expect(ingest[:reason]).to eq("session_excluded")
+            expect(stored).to eq("")
+          end
+        end
+
+        it "keeps what follows the next prompt" do
+          say("user", "<private>my diagnosis</private>")
+          ingest
+          say("assistant", "About your diagnosis")
+          say("user", "back to work")
+          say("assistant", "ready")
+          ingest
+
+          expect(stored).to include("back to work", "ready")
+          expect(stored).not_to include("diagnosis")
+        end
+
+        it "is not ended by a tool result or a notice from the harness" do
+          say("user", "<private>my diagnosis</private>")
+          ingest
+          say("user", [{type: "tool_result", content: "lab values"}])
+          say("user", "<task-notification>done</task-notification>")
+          ingest
+          say("assistant", "About your diagnosis")
+          ingest
+
+          expect(stored).to eq("")
+        end
+
+        it "keeps a late reply to an ordinary message" do
+          say("user", "<private>my diagnosis</private>")
+          say("user", "r\u00e9sum\u00e9 the work")
+          ingest
+          say("assistant", "working on it")
+          ingest
+
+          expect(stored).to include("working on it")
+        end
+      end
+
       it "skips ingestion when <claude-memory-self> tag is present" do
         File.write(transcript_path, "Distiller output <claude-memory-self>meta-conversation</claude-memory-self> result")
 

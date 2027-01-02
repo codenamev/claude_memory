@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A reply to a `<private>` message is left out even when it arrives later.** If a hook ran between the message and the reply, the reply was saved to the database, and could be imported from there into the conversation history.
+
 ## [0.15.0] - 2027-01-01
 
 Theme: **Claude can look up what you discussed before.** No schema changes.
