@@ -186,10 +186,15 @@ RSpec.describe ClaudeMemory::Configuration do
       expect(config.project_db_path).to eq("/my/project/.claude/memory.sqlite3")
     end
 
+    # Outside any repo: in a linked worktree, project_dir is the main clone.
     it "uses Dir.pwd when CLAUDE_PROJECT_DIR not set" do
-      config = described_class.new({})
-      expected_path = File.join(Dir.pwd, ".claude/memory.sqlite3")
-      expect(config.project_db_path).to eq(expected_path)
+      Dir.mktmpdir("cm-no-repo") do |dir|
+        Dir.chdir(dir) do
+          config = described_class.new({})
+          expected_path = File.join(Dir.pwd, ".claude/memory.sqlite3")
+          expect(config.project_db_path).to eq(expected_path)
+        end
+      end
     end
 
     it "accepts explicit project_path override" do
